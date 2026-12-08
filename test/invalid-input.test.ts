@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isFormatControl, isLetter } from '../../src/unicode/general-category.js';
+import { isFormatControl, isLetter } from '../src/general-category.js';
 import {
   identifierEnd,
   identifierProfile,
@@ -9,30 +9,21 @@ import {
   profileContinue,
   profileMedial,
   profileStart,
-} from '../../src/unicode/identifier-profile.js';
-import { joinerPermitted, joiningType } from '../../src/unicode/joining-controls.js';
-import { isVirama } from '../../src/unicode/joining-tables.js';
-import { nfc } from '../../src/unicode/nfc.js';
+} from '../src/identifier-profile.js';
+import { joinerPermitted, joiningType } from '../src/joining-controls.js';
+import { isVirama } from '../src/joining-tables.js';
+import { nfc } from '../src/nfc.js';
 import {
   normalize,
   isNormalized,
   nfkc,
   nfkcCasefold,
   type Normalization,
-} from '../../src/unicode/normalization.js';
-import {
-  isDefaultIgnorable,
-  isPatternWhitespace,
-  isWhitespace,
-} from '../../src/unicode/properties.js';
-import { RESTRICTION_LEVELS } from '../../src/unicode/restriction-level.js';
-import {
-  UNICODE_VERSIONS,
-  unicodeLatest,
-  unicodeOf,
-  unicodeVersionOf,
-} from '../../src/unicode/version.js';
-import { isIdContinue, isIdStart, isXidContinue, isXidStart } from '../../src/unicode/xid.js';
+} from '../src/normalization.js';
+import { isDefaultIgnorable, isPatternWhitespace, isWhitespace } from '../src/properties.js';
+import { RESTRICTION_LEVELS } from '../src/restriction-level.js';
+import { UNICODE_VERSIONS, unicodeLatest, unicodeOf, unicodeVersionOf } from '../src/version.js';
+import { isIdContinue, isIdStart, isXidContinue, isXidStart } from '../src/xid.js';
 
 // The one rule for input that is not what a function is for: input that is data never throws,
 // and where a rule cannot hold the answer is the refusing one; a caller's error throws at once.

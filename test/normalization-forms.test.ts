@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isNfc, nfc } from '../../src/unicode/nfc.js';
+import { isNfc, nfc } from '../src/nfc.js';
 import {
   normalize,
   isNormalized,
@@ -8,8 +8,8 @@ import {
   nfkcCasefold,
   nfkd,
   type Normalization,
-} from '../../src/unicode/normalization.js';
-import { isDefaultIgnorable } from '../../src/unicode/properties.js';
+} from '../src/normalization.js';
+import { isDefaultIgnorable } from '../src/properties.js';
 
 // The seven forms: what each does to text, and what each answers for text already in it.
 // Characters beyond ASCII are built from their code points.

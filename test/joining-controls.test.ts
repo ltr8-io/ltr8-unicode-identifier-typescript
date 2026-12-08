@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { joinerPermitted } from '../../src/unicode/joining-controls.js';
+import { joinerPermitted } from '../src/joining-controls.js';
 
 // UTS #39 §3.1.1.1's three contexts, as an identifier rule. Every string here is built from code
 // points, never typed: a joiner is invisible, so a literal would be unreviewable and one careless

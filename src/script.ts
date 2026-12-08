@@ -321,8 +321,3 @@ export function hostScriptIds(): readonly ScriptId[] {
 export function scriptNamed(name: string): ScriptId | undefined {
   return hostScripts().some((each) => each.id === name) ? name : undefined;
 }
-
-/** The name {@link scriptNamed} accepts back for `id`. */
-export function scriptName(id: ScriptId): string {
-  return id;
-}

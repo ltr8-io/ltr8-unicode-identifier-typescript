@@ -4,7 +4,7 @@ import {
   isFormatControl,
   isLetter,
   isNonSpacingMark,
-} from '../../src/unicode/general-category.js';
+} from '../src/general-category.js';
 import {
   JOINING_TABLES_UNICODE_VERSION,
   isExplicitlyNotTransparent,
@@ -14,8 +14,8 @@ import {
   isRightJoining,
   isVirama,
   isVowelDependent,
-} from '../../src/unicode/joining-tables.js';
-import { UNICODE_VERSIONS } from '../../src/unicode/version.js';
+} from '../src/joining-tables.js';
+import { UNICODE_VERSIONS } from '../src/version.js';
 
 // The properties of UTS #39 §3.1.1.1's contexts for the joining controls: three no host answers,
 // carried at the newest Unicode version, and General_Category, which the host answers.

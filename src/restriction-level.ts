@@ -70,8 +70,8 @@ export function restrictsScripts(level: RestrictionLevel): boolean {
 
 /**
  * Whether §5.2 also asks, at `level`, that every character be `Identifier_Status=Allowed`: every
- * level but 6. The script conditions are {@link ScriptResolution.admits}'s and this one is
- * `identifier-profile.ts`'s `restrictedCharacter`.
+ * level but 6. The script conditions are `Unicode.admits`'s and this one is
+ * `Unicode.restrictedCharacter`'s.
  */
 export function restrictsCharacters(level: RestrictionLevel): boolean {
   return level !== 'UNRESTRICTED';

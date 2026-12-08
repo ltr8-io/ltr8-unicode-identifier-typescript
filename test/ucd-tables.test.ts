@@ -1,23 +1,19 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { hostProperty } from '../../src/unicode/host.js';
-import { joiningType, type JoiningType } from '../../src/unicode/joining-controls.js';
-import {
-  isNonzeroCombiningClass,
-  isVirama,
-  isVowelDependent,
-} from '../../src/unicode/joining-tables.js';
-import { isPatternWhitespace, isWhitespace } from '../../src/unicode/properties.js';
-import { UNICODE_VERSIONS, unicodeOf, type UnicodeVersion } from '../../src/unicode/version.js';
+import { hostProperty } from '../src/host.js';
+import { joiningType, type JoiningType } from '../src/joining-controls.js';
+import { isNonzeroCombiningClass, isVirama, isVowelDependent } from '../src/joining-tables.js';
+import { isPatternWhitespace, isWhitespace } from '../src/properties.js';
+import { UNICODE_VERSIONS, unicodeOf, type UnicodeVersion } from '../src/version.js';
 
 // Every carried table against the Unicode data file it is generated from, over every code
-// point but the surrogates. The files are the reference library's, so each case skips without
+// point but the surrogates. The files are the Java library's, so each case skips without
 // them.
 
 const UCD = fileURLToPath(
   new URL(
-    '../../../../.references/ltr8-unicode-identifier-java/src/tables/resources/io/ltr8/unicode/identifier/ucd/',
+    '../.references/ltr8-unicode-identifier-java/src/tables/resources/io/ltr8/unicode/identifier/ucd/',
     import.meta.url,
   ),
 );

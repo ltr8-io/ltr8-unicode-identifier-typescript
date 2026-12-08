@@ -8,11 +8,9 @@
  * names the Unicode version that judged. A table is carried only for what no host answers:
  * UTS #39's two tables for each Unicode version carried, and the joining properties.
  *
- * This is the whole surface: nothing outside this directory imports a file of it but this one.
- * The directory imports nothing outside itself (the `unicode` zone in `eslint.config.js`). It
- * states what the Unicode standards say a code point or a text is and decides what a caller's
- * chosen profile or level admits; which profile, form or level applies is a policy, and lives
- * with the caller.
+ * This is the whole surface. It states what the Unicode standards say a code point or a text is
+ * and decides what a caller's chosen profile or level admits; which profile, form or level
+ * applies is a policy, and lives with the caller.
  */
 
 // The Unicode versions carried, and the host's.
@@ -76,8 +74,8 @@ export {
 } from './normalization.js';
 
 // The character properties the rules above read.
-export { isIdContinue, isIdStart, isNd, isXidContinue, isXidStart } from './xid.js';
+export { isIdContinue, isIdStart, isXidContinue, isXidStart } from './xid.js';
 export { isDefaultIgnorable, isPatternWhitespace, isWhitespace } from './properties.js';
 export { ZWJ, ZWNJ, joinerPermitted, joiningType, type JoiningType } from './joining-controls.js';
 export { isVirama } from './joining-tables.js';
-export { scriptName, scriptNamed, scriptOf, type ScriptId } from './script.js';
+export { scriptNamed, scriptOf, type ScriptId } from './script.js';

@@ -1,0 +1,65 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Node ${{ matrix.node }}
+    runs-on: ubuntu-latest
+    strategy:
+      # Each Node answers from its own Unicode data, so one failing says nothing of the others.
+      fail-fast: false
+      matrix:
+        # A Node major does not pin the character data: 24.3.0 carries Unicode 16.0, the oldest
+        # version this library carries tables for, and the newest 24 carries a later one. 26 is
+        # the newest released line and moves with each release. The library answers as its host
+        # does, so the tests must hold on each.
+        node: ['24.3.0', '24', '26']
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+
+      # The Unicode data files the tables are generated from, and that the tests hold them to.
+      - name: Fetch the reference library
+        run: ./scripts/fetch-references.sh
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Format
+        run: npm run format:check
+
+      # The tables are generated from data files that are the same on every host.
+      - name: Tables are what the Unicode data files give
+        run: npm run check:tables
+
+      # The tests run on this runner's own Unicode data, whichever version it carries.
+      - name: Test
+        run: npm test
+
+      - name: Build
+        run: npm run build
+
+      - name: Package
+        run: npm run check:package
+
+      # Nothing else installs the archive: an exports map wired wrong is otherwise invisible until
+      # something depends on it.
+      - name: Smoke test the packed archive
+        run: npm run smoke

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { identifierProfile, identifierViolation } from '../../src/unicode/identifier-profile.js';
-import type { ConfusableCollision } from '../../src/unicode/skeleton.js';
-import { UNICODE_VERSIONS, unicodeOf } from '../../src/unicode/version.js';
+import { identifierProfile, identifierViolation } from '../src/identifier-profile.js';
+import type { ConfusableCollision } from '../src/skeleton.js';
+import { UNICODE_VERSIONS, unicodeOf } from '../src/version.js';
 
 // Skeleton distinctness over one scope, and the skeleton's removal of what renders as nothing.
 // Confusable characters are built from their code points, never typed: two spellings that look

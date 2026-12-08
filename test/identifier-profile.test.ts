@@ -14,9 +14,9 @@ import {
   type IdentifierProfile,
   type IdentifierProfileDeclaration,
   type Violation,
-} from '../../src/unicode/identifier-profile.js';
-import type { Normalization } from '../../src/unicode/normalization.js';
-import { isIdContinue, isIdStart, isXidContinue, isXidStart } from '../../src/unicode/xid.js';
+} from '../src/identifier-profile.js';
+import type { Normalization } from '../src/normalization.js';
+import { isIdContinue, isIdStart, isXidContinue, isXidStart } from '../src/xid.js';
 
 // An identifier profile's parameters: UAX #31's R1 shape, `Start Continue* (Medial Continue+)*`,
 // with each set a base adjusted by additions and exclusions, and a required normalization form.
