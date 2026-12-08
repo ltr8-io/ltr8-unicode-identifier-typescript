@@ -3,7 +3,7 @@
  * version carried: `Identifier_Status=Allowed` (UTS #39 §3.1) and the confusables map (UTS #39
  * §4), with the code points each version newly assigns, which tell a host's version.
  *
- * GENERATED FILE — do not edit by hand. Regenerate with `npm run gen:identifier`, which reads
+ * GENERATED FILE — do not edit by hand. Regenerate with `npm run gen:tables`, which reads
  * the Unicode data files and gives the same output on every host.
  */
 

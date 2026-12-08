@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { newlyAssignedRanges } from '../../src/unicode/version-tables.js';
-import { detectUnicodeVersion, hostUnicodeVersion } from '../../src/unicode/host-version.js';
+import { newlyAssignedRanges } from '../src/version-tables.js';
+import { detectUnicodeVersion, hostUnicodeVersion } from '../src/host-version.js';
 import {
   UNICODE_VERSIONS,
   unicodeLatest,
   unicodeOf,
   unicodeRuntime,
   type UnicodeVersion,
-} from '../../src/unicode/version.js';
+} from '../src/version.js';
 
 // A Unicode version is the two UTS #39 tables that change for characters that already existed.
 // Each case below names a code point whose answer differs between two carried versions, read off

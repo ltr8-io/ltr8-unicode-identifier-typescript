@@ -1,0 +1,89 @@
+{
+  "name": "@ltr8/unicode-identifier",
+  "version": "1.0.0",
+  "type": "module",
+  "sideEffects": false,
+  "license": "Apache-2.0",
+  "author": {
+    "name": "David Ryan",
+    "email": "oobles@users.noreply.github.com",
+    "url": "https://litterat.io/"
+  },
+  "description": "Unicode identifiers: UAX #31 identifier profiles, UAX #15 normalization forms and the UTS #39 security mechanisms (identifier status, confusable skeletons, restriction levels), judged by the host's Unicode version. Zero dependencies.",
+  "keywords": [
+    "unicode",
+    "identifier",
+    "uax31",
+    "uts39",
+    "uax15",
+    "confusables",
+    "homograph",
+    "skeleton",
+    "restriction-level",
+    "normalization",
+    "nfkc-casefold",
+    "xid"
+  ],
+  "homepage": "https://github.com/ltr8-io/ltr8-unicode-identifier-typescript#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ltr8-io/ltr8-unicode-identifier-typescript.git"
+  },
+  "bugs": {
+    "url": "https://github.com/ltr8-io/ltr8-unicode-identifier-typescript/issues"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "exports": {
+    "./package.json": "./package.json",
+    ".": {
+      "import": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "require": {
+        "types": "./dist/index.d.cts",
+        "default": "./dist/index.cjs"
+      }
+    }
+  },
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist",
+    "NOTICE",
+    "LICENSE-unicode.txt"
+  ],
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p test/tsconfig.json",
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "gen:tables": "node scripts/gen-identifier-tables.mjs",
+    "check:tables": "node scripts/check-tables.mjs",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "build": "tsup",
+    "prepack": "npm run build",
+    "check:package": "publint && attw --pack . --profile node16",
+    "smoke": "./scripts/smoke.sh"
+  },
+  "devDependencies": {
+    "@arethetypeswrong/cli": "^0.18.5",
+    "@eslint/js": "10.0.1",
+    "@types/node": "26.4.0",
+    "eslint": "10.9.1",
+    "prettier": "3.9.6",
+    "publint": "^0.3.24",
+    "tsup": "8.5.1",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.68.0",
+    "vitest": "4.1.11"
+  }
+}

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { isNd, isNfc, isXidContinue, isXidStart } from '../../src/unicode/index.js';
+import { isNfc, isXidContinue, isXidStart } from '../src/index.js';
+import { isNd } from '../src/xid.js';
 
 const MAX_CODE_POINT = 0x10ffff;
 

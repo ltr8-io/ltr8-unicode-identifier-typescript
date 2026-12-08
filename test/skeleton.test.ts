@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { unicodeOf } from '../../src/unicode/version.js';
+import { unicodeOf } from '../src/version.js';
 
 const { firstCollision: firstConfusableCollision, skeleton } = unicodeOf('16.0');
 
@@ -93,8 +93,8 @@ describe('the first collision of a scope', () => {
   });
 
   it('reports neither an outright duplicate nor a repeat of the same string', () => {
-    // Two different defects: an identical name appearing twice is the duplicate-name rule's job,
-    // not this one's (ConfusableNames.firstCollision in the reference draws the same line).
+    // Two different defects: an identical name appearing twice is a duplicate, for the caller's
+    // own rule to refuse, and no collision.
     expect(firstConfusableCollision(['admin', 'admin', 'admin'])).toBeUndefined();
   });
 

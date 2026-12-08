@@ -1,21 +1,21 @@
 import { describe, expect, it } from 'vitest';
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { hostProperty } from '../../src/unicode/host.js';
+import { hostProperty } from '../src/host.js';
 import {
   normalize,
   asciiCasefold,
   isNormalized,
   nfkcCasefold,
   nfkcCasefoldOf,
-} from '../../src/unicode/normalization.js';
+} from '../src/normalization.js';
 
 // A text value is its text put into a normalization form.
 // Built from code points where a literal would be unreviewable.
 
 const KELVIN = 'K';
 const FULL_WIDTH_C = 'Ｃ';
-const SOFT_HYPHEN = '­';
+const SOFT_HYPHEN = '\u00ad';
 
 describe('normalize -- the composed forms and the folds', () => {
   it('NONE keeps the text as written', () => {
@@ -87,11 +87,11 @@ describe("NFKC_Casefold, derived from the host's normalization and case mappings
 
   // `DerivedNormalizationProps.txt` states the property for the newest Unicode version carried.
   // A character's value never changes once it is assigned, so the host is held to the file for
-  // every code point the host assigns. The file is the reference library's, so this skips
+  // every code point the host assigns. The file is the Java library's, so this skips
   // without it.
   const file = fileURLToPath(
     new URL(
-      '../../../../.references/ltr8-unicode-identifier-java/src/tables/resources/io/ltr8/unicode/identifier/ucd/18.0.0/DerivedNormalizationProps.txt',
+      '../.references/ltr8-unicode-identifier-java/src/tables/resources/io/ltr8/unicode/identifier/ucd/18.0.0/DerivedNormalizationProps.txt',
       import.meta.url,
     ),
   );

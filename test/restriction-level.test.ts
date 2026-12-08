@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { identifierProfile } from '../../src/unicode/identifier-profile.js';
+import { identifierProfile } from '../src/identifier-profile.js';
 import {
   RESTRICTION_LEVELS,
   recommendedScripts,
@@ -7,13 +7,8 @@ import {
   restrictsScripts,
   type RestrictionLevel,
   type ScriptCombination,
-} from '../../src/unicode/restriction-level.js';
-import {
-  UNICODE_VERSIONS,
-  unicodeOf,
-  unicodeRuntime,
-  type Unicode,
-} from '../../src/unicode/version.js';
+} from '../src/restriction-level.js';
+import { UNICODE_VERSIONS, unicodeOf, unicodeRuntime, type Unicode } from '../src/version.js';
 
 // UTS #39 §5.1's resolved script set and §5.2's levels over it, each version by its own rules.
 // A character's Script_Extensions is the host's, and the characters here have had theirs since

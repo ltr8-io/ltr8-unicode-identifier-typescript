@@ -1,0 +1,324 @@
+# @ltr8/unicode-identifier
+
+`@ltr8/unicode-identifier` is a TypeScript library for validating names written in Unicode. It says
+whether a string is a valid identifier, puts text into a form in which two spellings of one name are
+equal, and finds names that look alike. It implements three Unicode standards:
+
+- **Unicode Identifiers and Syntax** ([UAX #31](https://www.unicode.org/reports/tr31/)) says which
+  characters may start a name and which may continue one, the rule behind the identifiers of most
+  programming languages. An `IdentifierProfile` is that rule with the characters a format adds or
+  leaves out.
+- **Unicode Normalization Forms** ([UAX #15](https://www.unicode.org/reports/tr15/)) defines the
+  forms in which equivalent spellings become one string: `é` may be a single character or an `e`
+  followed by a combining accent, and the two are equal only once both are in the same form.
+  `Normalization` is NFC, NFD, NFKC and NFKD, with `NFKC_Casefold` for names compared without case.
+- **Unicode Security Mechanisms** ([UTS #39](https://www.unicode.org/reports/tr39/)) defends
+  against names that deceive. It gives the characters recommended for identifiers, the skeleton
+  that look-alike strings share, as `admin` does with the same word begun by the Cyrillic letter
+  U+0430, and the restriction levels that limit how scripts mix in one name. These are members of
+  a `Unicode` of one version, and a `ConfusableScope` checks a set of names.
+
+It is the TypeScript counterpart of the Java library
+[ltr8-unicode-identifier](https://github.com/ltr8-io/ltr8-unicode-identifier-java), and answers the
+questions that library answers. It differs in one deliberate way, which the next section states.
+
+## It answers as its host does, and says so
+
+A JavaScript host carries one version of the Unicode Character Database, and which one is the
+host's business: Node 24.3 carries Unicode 16.0 and a later Node 24 carries 17.0. This library asks
+the host for every property the host can answer, and carries no table of one:
+
+- `XID_Start`, `XID_Continue`, `ID_Start`, `ID_Continue`, `General_Category`, `Script`,
+  `Script_Extensions`, `Default_Ignorable_Code_Point` and `White_Space`, through the property
+  escapes of a regular expression;
+- NFC, NFD, NFKC and NFKD, through `String.prototype.normalize`.
+
+Both are ECMA-262 and neither is `Intl`. So a character a later Unicode version adds is no
+identifier character on a host that does not carry that version, and a refusal that the host's data
+decided names the version that judged:
+
+```
+'𞛀': U+1E6C0 at index 0 cannot start an identifier -- Unicode 16.0, the version of this host's character data, does not assign it
+```
+
+That message is the point. Two hosts on different Unicode versions can disagree about a name, and
+no library can make them agree; what it can do is say which version answered, so that the reader
+knows to change the host.
+
+A table is carried only for what no host answers:
+
+- **`Identifier_Status` and the confusables map**, UTS #39's two data files, once for each of
+  Unicode 16.0, 17.0 and 18.0. They change between versions for characters that already existed,
+  so each version has its own.
+- **`Joining_Type`, `Canonical_Combining_Class` and `Indic_Syllabic_Category`**, which the rule for
+  a joiner's context reads, at Unicode 18.0. A later version states them for the characters it adds
+  and leaves the ones it had, so one table answers every host.
+
+Each is generated from the Unicode data files, byte for byte as unicode.org serves them.
+
+## Requirements
+
+- Node 24 or later, or a current browser. The library uses no Node built-in and no DOM API.
+- No dependencies.
+- ESM and CommonJS builds, with type declarations for each.
+
+```
+npm install @ltr8/unicode-identifier
+```
+
+## A first look
+
+An identifier profile says which strings are names: the UAX #31 shape
+`Start Continue* (Medial Continue+)*`, each set drawn from a Unicode property and adjusted, and the
+form the text must be in.
+
+```ts
+import { identifierProfile, identifierViolation, normalize } from '@ltr8/unicode-identifier';
+
+const names = identifierProfile({ startAdd: '_', normalization: 'NFKC_CASEFOLD' });
+
+identifierViolation(names, 'total_count'); // undefined
+identifierViolation(names, 'Total')?.rule; // 'NOT_NORMALIZED'
+identifierViolation(names, normalize('NFKC_CASEFOLD', 'Total')); // undefined: 'total'
+
+const refused = identifierViolation(names, '2nd_place');
+refused?.rule; // 'NOT_START_CHARACTER'
+refused?.index; // 0
+refused?.codePoint; // 0x32, the digit 2
+refused?.message;
+// '2nd_place': U+0032 at index 0 cannot start an identifier -- its Start characters are XID_Start and '_'
+```
+
+Two names that read alike share a skeleton, so a set of names can be checked for look-alikes:
+
+```ts
+import { unicodeRuntime } from '@ltr8/unicode-identifier';
+
+const unicode = unicodeRuntime();
+unicode.confusable('admin', 'аdmin'); // true: Cyrillic a
+unicode.firstCollision(['order', 'payment', 'payrnent']);
+// { first: 'payment', second: 'payrnent' }
+```
+
+## A tour by task
+
+### Is this text an identifier?
+
+`identifierProfile(declaration)` builds a profile, and with no declaration it is UAX #31's default
+identifier in NFC. A caller states what differs:
+
+| Member              | What it sets                                                                |
+| ------------------- | --------------------------------------------------------------------------- |
+| `start`, `continue` | The property each set is drawn from: `'XID'`, `'ID'`, `'ASCII'` or `'NONE'` |
+| `startAdd`          | Characters added to Start, as the code points of a string                   |
+| `continueAdd`       | Characters added to Continue                                                |
+| `medial`            | Characters that may stand between two Continue characters                   |
+| `exclude`           | Characters removed from every set                                           |
+| `normalization`     | The form a name must be in                                                  |
+
+It throws a `RangeError` for a profile that would admit nothing or admit ambiguously.
+`identifierProfileOf(declaration)` builds the same profile unchecked, and
+`profileIncoherence(profile)` lists what is wrong with one without throwing.
+
+`identifierViolation(profile, text)` returns the `Violation` or `undefined`. A violation carries
+its `rule`, the string `index` and `codePoint` where there is one, and a `message` a person can
+read. The text is judged in the profile's form and is never normalized for the caller: text not in
+the form is `NOT_NORMALIZED`, so the name stored is the name compared.
+
+```ts
+const header = identifierProfile({
+  start: 'ASCII',
+  continue: 'ASCII',
+  medial: '-',
+  normalization: 'ASCII_CASEFOLD',
+});
+identifierViolation(header, 'content-type'); // undefined
+identifierViolation(header, 'content--type');
+// { rule: 'MEDIAL_AFTER_MEDIAL', index: 8, codePoint: 45,
+//   message: "'content--type': U+002D at index 8 follows another medial character" }
+```
+
+`identifierEnd(profile, text, from)` is where the name that starts at an index ends, for a
+tokenizer, or that index where none starts. It judges the shape alone, and `identifierViolation`
+the form and the joiner contexts of the name found.
+
+`profileStart`, `profileContinue` and `profileMedial` are a profile's character classes,
+`profileAdmits` their union and `profileAdds` whether a code point is one of the profile's own
+additions. `isXidStart`, `isXidContinue`, `isIdStart` and `isIdContinue` are the bare properties.
+
+Every profile applies UTS #39 §3.1.1.1's rule for a joiner: ZWNJ and ZWJ are `XID_Continue`, so a
+bare profile would admit them anywhere, and they are invisible. `joinerPermitted(text, index)` is
+that rule for the `ZWNJ` or `ZWJ` at an index: admitted where it shapes the text, as between two
+joining Arabic letters or after an Indic virama, and refused inside `ad<ZWNJ>min`.
+
+### Is this character space, or invisible?
+
+```ts
+isWhitespace(0xa0); // true: no-break space, Unicode's White_Space
+isPatternWhitespace(0xa0); // false
+isPatternWhitespace(0x200e); // true: LEFT-TO-RIGHT MARK
+isDefaultIgnorable(0xad); // true: soft hyphen
+joiningType(0x628); // 'DUAL_JOINING': ARABIC LETTER BEH
+isVirama(0x94d); // true: DEVANAGARI SIGN VIRAMA
+scriptOf(0x430); // 'Cyrillic'
+```
+
+`isPatternWhitespace` is the eleven characters a syntax following UAX #31 reads as space between
+tokens, a set that never changes. `isDefaultIgnorable` is a character rendered as nothing where it
+is not supported, so that text holding one can read as the text without it. A script is named by
+the long name the Unicode Character Database gives it, `'Latin'` and `'Old_Italic'`, and
+`scriptNamed(name)` is that name where the host knows a script by it.
+
+### Which form do I compare in?
+
+`Normalization` is `'NONE'`, `'NFC'`, `'NFD'`, `'NFKC'`, `'NFKD'`, `'NFKC_CASEFOLD'` or
+`'ASCII_CASEFOLD'`. `normalize(form, text)` puts text into the form and `isNormalized(form, text)`
+says whether it already is. `nfc`, `nfd`, `nfkc`, `nfkd`, `nfkcCasefold` and `asciiCasefold` are
+the same forms as functions of the text alone, and `isNfc` the commonest question.
+
+```ts
+normalize('NFKC', 'ﬁle'); // 'file', from the fi ligature
+normalize('NFKC_CASEFOLD', 'Straße'); // 'strasse'
+normalize('ASCII_CASEFOLD', 'Content-Type'); // 'content-type'
+isNormalized('NFC', 'café'); // false: e and a combining acute
+```
+
+`NFKC_CASEFOLD` is Unicode's `toNFKC_Casefold`, derived from the host's normalization and case
+mappings and not from `toLowerCase` alone: it removes the default ignorable characters, folds
+Cherokee to uppercase and sharp s to `ss`. `ASCII_CASEFOLD` maps `A` to `Z` and nothing else.
+
+### Does this name read like another?
+
+`unicode.skeleton(text)` is UTS #39's skeleton: two strings are confusable exactly when their
+skeletons are equal. `unicode.confusable(first, second)` asks it of two strings, a string never
+being confusable with itself. `unicode.firstCollision(names)` checks a whole set, and a
+`ConfusableScope` takes names one at a time: `add(name)` reports the earlier name it reads alike
+with, `lookAlike(name)` asks the same and adds nothing, and `size()` counts the names held.
+
+```ts
+const keys = unicodeRuntime().confusableScope();
+keys.add('l0g'); // undefined
+keys.add('I0g'); // { first: 'l0g', second: 'I0g' }
+```
+
+A skeleton folds no case, so `PayPal` and `paypal` are not confusable: fold names compared without
+regard to case first, with `NFKC_CASEFOLD`. A skeleton leaves out the characters that render as
+nothing, so a soft hyphen or a joiner inside a name does not tell it from the name without one.
+
+### Should this character be in a name at all?
+
+`unicode.isIdentifierAllowed(codePoint)` is UTS #39's General Security Profile, which drops
+obsolete, technical and limited-use characters. `unicode.restrictedCharacter(text, profile)`
+applies it to a name, counting the profile's own additions as allowed, and returns a
+`RESTRICTED_CHARACTER` violation or `undefined`.
+
+### May these scripts mix?
+
+`unicode.restrictionLevel(text)` is the tightest of UTS #39 §5.2's levels a text meets, and
+`unicode.admits(level, text)` whether it meets one.
+
+```ts
+unicode.restrictionLevel('abc'); // 'ASCII_ONLY'
+unicode.restrictionLevel('café'); // 'SINGLE_SCRIPT'
+unicode.restrictionLevel('Tokyo東京ト'); // 'HIGHLY_RESTRICTIVE': Latin, Han and Katakana
+unicode.restrictionLevel('aก'); // 'MODERATELY_RESTRICTIVE': Latin with Thai
+unicode.restrictionLevel('аdmin'); // 'MINIMALLY_RESTRICTIVE': Latin with Cyrillic
+
+unicode.admits('HIGHLY_RESTRICTIVE', 'аdmin'); // false
+unicode.admits('HIGHLY_RESTRICTIVE', 'аdmin', [['Latin', 'Cyrillic']]); // true
+unicode.scripts('аdmin'); // ['Cyrillic', 'Latin'], for a refusal to name
+```
+
+The levels are judged by UTS #39 §5.1's resolved script sets over each character's
+`Script_Extensions`, so the prolonged sound mark U+30FC, used in Hiragana and Katakana alike, is of
+either. A third argument admits combinations of scripts beside a level's own.
+
+Without a profile these judge a level's script conditions alone. With one, `admits(level, text,
+profile)` and `restrictionLevel(text, profile)` judge the level entire: at every level below
+`UNRESTRICTED`, no restricted character either.
+
+### Which Unicode version is answering?
+
+| Function             | The `Unicode` it returns                                 |
+| -------------------- | -------------------------------------------------------- |
+| `unicodeRuntime()`   | The version of the host's character data: the one to use |
+| `unicodeOf(version)` | One of `UNICODE_VERSIONS`, whatever the host             |
+| `unicodeLatest()`    | The newest version carried                               |
+
+`unicodeVersionOf('17.0')` reads a version as text. A forced version changes UTS #39's two tables
+and the rules of UTS #39 that changed with the version, and no property the host answers, so it
+answers as that version does only for text whose every character both it and the host assign.
+
+`hostUnicodeVersion()` is the carried version the host's data is, found by asking the host about
+the code points each version newly assigns, and `describeHostUnicode()` how a report names it:
+`Unicode 16.0`. `hostJudgement(codePoint)` is what a refusal by a host property adds when the
+host's version does not assign the character.
+
+## The public surface
+
+| Task                       | Exports                                                                                                                                                                                                  |
+| -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Settle a Unicode version   | `unicodeRuntime`, `unicodeOf`, `unicodeLatest`, `unicodeVersionOf`, `UNICODE_VERSIONS`, `Unicode`, `UnicodeVersion`                                                                                      |
+| Know the host              | `hostUnicodeVersion`, `detectUnicodeVersion`, `describeHostUnicode`, `hostJudgement`, `DetectedUnicodeVersion`                                                                                           |
+| Declare a profile          | `identifierProfile`, `identifierProfileOf`, `profileIncoherence`, `IdentifierProfile`, `IdentifierProfileDeclaration`, `IdentifierBase`                                                                  |
+| Judge a name               | `identifierViolation`, `identifierEnd`, `Violation`, `ViolationRule`                                                                                                                                     |
+| A profile's character sets | `profileStart`, `profileContinue`, `profileMedial`, `profileAdmits`, `profileAdds`                                                                                                                       |
+| Normalize                  | `normalize`, `isNormalized`, `nfc`, `isNfc`, `nfd`, `nfkc`, `nfkd`, `nfkcCasefold`, `asciiCasefold`, `Normalization`                                                                                     |
+| Look-alikes                | `Unicode.skeleton`, `confusable`, `firstCollision`, `confusableScope`; `ConfusableScope`, `ConfusableCollision`                                                                                          |
+| Restricted characters      | `Unicode.isIdentifierAllowed`, `restrictedCharacter`                                                                                                                                                     |
+| Scripts and levels         | `Unicode.restrictionLevel`, `admits`, `scripts`, `scriptExtensions`; `RESTRICTION_LEVELS`, `restrictsScripts`, `restrictsCharacters`, `RestrictionLevel`, `ScriptCombination`                            |
+| Character properties       | `isXidStart`, `isXidContinue`, `isIdStart`, `isIdContinue`, `isDefaultIgnorable`, `isWhitespace`, `isPatternWhitespace`, `isVirama`, `joiningType`, `JoiningType`, `scriptOf`, `scriptNamed`, `ScriptId` |
+| Joiners                    | `joinerPermitted`, `ZWNJ`, `ZWJ`                                                                                                                                                                         |
+
+That is the whole of it. The tables, their encoding and the resolution of scripts are not exported.
+
+## Rules a newcomer meets
+
+- **A code point is a number, and an index is a string index.** `Violation.index` is what
+  `String.prototype.codePointAt` takes, so it counts a character beyond the Basic Multilingual Plane
+  as two.
+- **A number that is no code point has no property.** Every property is `false` of `-1`, `NaN`,
+  `0x110000` and `65.5`, and such a number is of the script `'Unknown'`.
+- **A wrong argument is a `RangeError`**: a version not carried, an incoherent profile, an index
+  outside the text. The library has no error class of its own.
+- **Nothing is refused for you.** A violation is a value returned. Which profile, form and level
+  apply, and what to do with a refusal, are the caller's policy.
+- **A profile and a `Unicode` are immutable**, and a `Unicode`'s members are functions that hold
+  it, so each may be passed on its own.
+- **The first question about a version or a script costs a few milliseconds**, the host being asked
+  once and a table decoded once; the answers are kept.
+
+## Where this differs from the Java
+
+- A property the host answers is the host's here, and the Java carries a table of each for every
+  version. So `unicodeOf` forces UTS #39's tables and rules, and not what `XID_Start` holds.
+- Versions 16.0, 17.0 and 18.0 are carried, where the Java also carries 15.0 and 15.1.
+- A profile is declared by a record where the Java has a builder, and what the Java's profile and
+  `Unicode` answer as methods are functions taking the profile, or members of a `Unicode`.
+- An absent answer is `undefined` where the Java's is `Optional.empty`, and a violation with no
+  place has no `index` where the Java's is `-1`.
+- A script is its Unicode Character Database name as a string, JavaScript having no
+  `Character.UnicodeScript`.
+- `hostUnicodeVersion`, `detectUnicodeVersion`, `describeHostUnicode` and `hostJudgement` have no
+  Java counterpart.
+
+## Building
+
+```bash
+./scripts/fetch-references.sh   # the Unicode data files, pinned
+npm ci
+npm run typecheck
+npm run lint
+npm run format:check
+npm run check:tables            # the tables are what the data files give
+npm test
+npm run build
+npm run check:package
+npm run smoke
+```
+
+## Licence
+
+Apache-2.0. The tables are derived from data files of the Unicode Character Database and of UTS
+#39, published under the Unicode License V3, whose notice accompanies the package as
+`LICENSE-unicode.txt`.

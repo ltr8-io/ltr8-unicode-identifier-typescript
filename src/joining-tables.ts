@@ -10,7 +10,7 @@
  * `Joining_Type=Transparent` is `ArabicShaping.txt`'s default for an unlisted `Mn`, `Me` or
  * `Cf`, so it is carried as the ranges where an explicit value disagrees with that default.
  *
- * GENERATED FILE — do not edit by hand. Regenerate with `npm run gen:identifier`, which reads
+ * GENERATED FILE — do not edit by hand. Regenerate with `npm run gen:tables`, which reads
  * the Unicode data files and gives the same output on every host.
  */
 

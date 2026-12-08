@@ -52,7 +52,7 @@ export interface Unicode {
    * Whether `codePoint` is `Identifier_Status=Allowed` (UTS #39 §3.1), the General Security
    * Profile: `XID_Continue` less the characters UTS #39 calls Obsolete, Technical, Limited_Use
    * and Exclusion. It is per character, with no cross-script judgement, so it refuses no ordinary
-   * mixed-script name. ZWNJ and ZWJ are Restricted; `joining-controls.ts` admits them where they
+   * mixed-script name. ZWNJ and ZWJ are Restricted; `joinerPermitted` admits them where they
    * shape text. A number that is no code point is not Allowed.
    */
   readonly isIdentifierAllowed: (codePoint: number) => boolean;
@@ -128,8 +128,14 @@ export interface Unicode {
    * Whether `text` meets `level` by this version's rules.
    *
    * With combinations of scripts, or nothing, it judges `level`'s script conditions alone:
-   * whether the text meets them or is covered by one of `alsoAdmitted`, as
-   * `restriction-level.ts`'s {@link ScriptResolution.admits} states them. That each character is
+   * whether the text meets them or is covered by one of the combinations. The scripts are §5.1's:
+   * each character's `Script_Extensions`, augmented with the writing systems of this version's
+   * UTS #39 (Jpan, Kore, Hanb, and Hntl from 18.0), a Common or Inherited character standing for
+   * every script. Single Script asks that the sets meet; Highly Restrictive that the characters
+   * without Latin share Jpan, Hanb or Kore; Moderately Restrictive, that they share one
+   * Recommended script other than Cyrillic and Greek. A combination covers the text when it
+   * meets every character's set. A level that restricts no scripts admits everything, and
+   * `ASCII_ONLY` admits ASCII alone, whatever is listed. That each character is
    * `Identifier_Status=Allowed`, which §5.2 also asks below `UNRESTRICTED`, it does not check:
    * `admits('SINGLE_SCRIPT', 'abc\u01C0')` is true though U+01C0 is not Allowed.
    *

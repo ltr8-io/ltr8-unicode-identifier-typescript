@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import {
-  scriptName,
   scriptNamed,
   scriptOf,
   SCRIPT_COMMON,
@@ -13,8 +12,8 @@ import {
   SCRIPT_KATAKANA,
   SCRIPT_LATIN,
   SCRIPT_UNKNOWN,
-} from '../../src/unicode/script.js';
-import { hostProperty } from '../../src/unicode/host.js';
+} from '../src/script.js';
+import { hostProperty } from '../src/host.js';
 
 // The Script property `restriction-level.ts` and `joining-controls.ts` build on, which the host
 // answers a script at a time.
@@ -84,7 +83,7 @@ describe('scriptOf (UAX #24 Script)', () => {
   });
 });
 
-describe('scriptNamed / scriptName (UCD Script property value names)', () => {
+describe('scriptNamed (UCD Script property value names)', () => {
   it('resolves the long-form names the restriction-level and joining-control checks name', () => {
     expect(scriptNamed('Latin')).toBe(SCRIPT_LATIN);
     expect(scriptNamed('Cyrillic')).toBe(SCRIPT_CYRILLIC);
@@ -116,7 +115,7 @@ describe('scriptNamed / scriptName (UCD Script property value names)', () => {
     expect(scriptNamed('LATIN')).toBeUndefined();
   });
 
-  it('scriptName is the exact spelling scriptNamed accepts back, for every named constant', () => {
+  it('names a script by the exact spelling it accepts, for every named constant', () => {
     for (const [id, expected] of [
       [SCRIPT_LATIN, 'Latin'],
       [SCRIPT_CYRILLIC, 'Cyrillic'],
@@ -126,8 +125,8 @@ describe('scriptNamed / scriptName (UCD Script property value names)', () => {
       [SCRIPT_KATAKANA, 'Katakana'],
       [SCRIPT_HANGUL, 'Hangul'],
     ] as const) {
-      expect(scriptName(id)).toBe(expected);
-      expect(scriptNamed(scriptName(id))).toBe(id);
+      expect(id).toBe(expected);
+      expect(scriptNamed(id)).toBe(id);
     }
   });
 });
