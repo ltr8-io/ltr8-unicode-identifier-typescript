@@ -87,6 +87,14 @@ without `.references/`, so run the fetch script before trusting a green run.
 Packing builds first (`prepack`), so an archive made by `npm pack` or any publish holds the source
 at hand, never a `dist/` left from an earlier build.
 
+## Shipping a change
+
+Code work follows the `/shipit` skill (`.claude/skills/shipit`): issue, branch off `main`, PR, CI
+green for the head commit, and a merge commit on the owner's word. Two stops hold on every change:
+before each commit, and at the open PR. A merge is never unprompted, and the word to merge one PR is
+not the word for the next. A small change to prose alone commits to `main` when the owner says to
+commit.
+
 ## Releasing
 
 A release goes to npm, and once published a version is permanent: no step here is taken without the
