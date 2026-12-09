@@ -9,6 +9,8 @@
  *   src/joining-tables.ts   at the newest version carried, the properties of UTS #39
  *                           §3.1.1.1's contexts for the joining controls: Joining_Type,
  *                           Canonical_Combining_Class and Indic_Syllabic_Category
+ *   src/script-tables.ts    at the newest version carried, the names of the scripts: a host says
+ *                           whether a code point is of a script it is asked about, and lists none
  *
  * The source is the Unicode data files themselves, byte for byte as unicode.org serves them, which
  * `ltr8-unicode-identifier`, the repository the ports of this library share, holds under `ucd/`
@@ -47,6 +49,7 @@ const BEFORE_OLDEST = '15.1';
 const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const OUTPUT_PATH = join(REPO_ROOT, 'src/version-tables.ts');
 const JOINING_PATH = join(REPO_ROOT, 'src/joining-tables.ts');
+const SCRIPTS_PATH = join(REPO_ROOT, 'src/script-tables.ts');
 const DATA_DIR = join(REPO_ROOT, '.references/ltr8-unicode-identifier/ucd');
 
 /* ------------------------------------------------------------------------------ data files --- */
@@ -520,6 +523,54 @@ ${body.join('\n')}`;
   return { source, summary };
 }
 
+/**
+ * The value of `Script` that is no script. UAX #31 §2.4: "Katakana_Or_Hiragana \p{script=Hrkt} is
+ * empty. This value was used in earlier versions, but is no longer used." No code point is of it,
+ * so a name for it would be one a caller could give and no text could meet.
+ */
+const NO_SCRIPT = 'Katakana_Or_Hiragana';
+
+function buildScripts() {
+  const newest = VERSIONS[VERSIONS.length - 1];
+  const values = fields(newest, 'PropertyValueAliases.txt')
+    .filter(([property]) => property === 'sc')
+    .map(([, , name]) => name);
+  for (const name of values) {
+    // A name is written into a property escape and into source as it stands.
+    if (!/^[A-Z][A-Za-z0-9_]*$/.test(name)) {
+      throw new Error(`PropertyValueAliases.txt names a script ${name}`);
+    }
+  }
+  if (!values.includes(NO_SCRIPT)) {
+    throw new Error(`PropertyValueAliases.txt of ${newest} has no ${NO_SCRIPT} to leave out`);
+  }
+  const names = values.filter((name) => name !== NO_SCRIPT).sort();
+  if (new Set(names).size !== names.length) {
+    throw new Error('PropertyValueAliases.txt names a script twice');
+  }
+
+  const source = `/**
+ * The scripts of Unicode ${newest}, the newest version carried: the long name of each value of the
+ * \`Script\` property, in order of name. A host says whether a code point is of a script it is
+ * asked about and lists none, so the names are carried; \`script.ts\` asks a host about those it
+ * knows.
+ *
+ * \`${NO_SCRIPT}\` is left out: it is a value of the property that no code point has.
+ *
+ * GENERATED FILE — do not edit by hand. Regenerate with \`npm run gen:tables\`, which reads
+ * the Unicode data files and gives the same output on every host.
+ */
+
+/** The Unicode version these names are of. */
+export const SCRIPT_NAMES_UNICODE_VERSION = '${newest}';
+
+export const SCRIPT_NAMES: readonly string[] = [
+${names.map((name) => `  '${name}',`).join('\n')}
+];
+`;
+  return { source, summary: [`  ${String(names.length)} scripts, ${NO_SCRIPT} left out`] };
+}
+
 /** @param {string} path @param {string} text */
 async function write(path, text) {
   const options = await prettier.resolveConfig(path);
@@ -534,3 +585,7 @@ for (const line of summary) console.log(line);
 const joining = buildJoining();
 await write(JOINING_PATH, joining.source);
 for (const line of joining.summary) console.log(line);
+
+const scripts = buildScripts();
+await write(SCRIPTS_PATH, scripts.source);
+for (const line of scripts.summary) console.log(line);

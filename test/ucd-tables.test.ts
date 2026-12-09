@@ -5,11 +5,12 @@ import { hostProperty } from '../src/host.js';
 import { joiningType, type JoiningType } from '../src/joining-controls.js';
 import { isNonzeroCombiningClass, isVirama, isVowelDependent } from '../src/joining-tables.js';
 import { isPatternWhitespace, isWhitespace } from '../src/properties.js';
+import { SCRIPT_NAMES } from '../src/script-tables.js';
 import { UNICODE_VERSIONS, unicodeOf, type UnicodeVersion } from '../src/version.js';
 
-// Every carried table against the Unicode data file it is generated from, over every code
-// point but the surrogates. The files are fetched and not checked in, so each case skips
-// without them.
+// Every carried table against the Unicode data file it is generated from: over every code
+// point but the surrogates, and for the scripts over every name. The files are fetched and not
+// checked in, so each case skips without them.
 
 const UCD = fileURLToPath(new URL('../.references/ltr8-unicode-identifier/ucd/', import.meta.url));
 
@@ -193,5 +194,17 @@ describe.skipIf(!present)('the space properties', () => {
     const pattern = codePointsWhere(propList, (row) => row[1] === 'Pattern_White_Space');
     expect(pattern.size).toBe(11);
     expect(differences(pattern, isPatternWhitespace)).toEqual([]);
+  });
+});
+
+describe.skipIf(!present)('the script names', () => {
+  it("are the values of Script in the newest version's file, but the one no code point has", () => {
+    const stated = fields(NEWEST, 'PropertyValueAliases.txt')
+      .filter((row) => row[0] === 'sc')
+      .map((row) => row[2] ?? '');
+    expect(stated.length).toBeGreaterThan(170);
+    // UAX #31 §2.4: "Katakana_Or_Hiragana \p{script=Hrkt} is empty."
+    expect(stated).toContain('Katakana_Or_Hiragana');
+    expect(SCRIPT_NAMES).toEqual(stated.filter((name) => name !== 'Katakana_Or_Hiragana').sort());
   });
 });

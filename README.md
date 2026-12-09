@@ -53,6 +53,9 @@ A table is carried only for what no host answers:
 - **`Joining_Type`, `Canonical_Combining_Class` and `Indic_Syllabic_Category`**, which the rule for
   a joiner's context reads, at Unicode 18.0. A later version states them for the characters it adds
   and leaves the ones it had, so one table answers every host.
+- **The names of the scripts**, at Unicode 18.0. A host says whether a character is of a script it
+  is asked about and lists none, so the names are carried and the host is asked about those it
+  knows.
 
 Each is generated from the Unicode data files, byte for byte as unicode.org serves them.
 

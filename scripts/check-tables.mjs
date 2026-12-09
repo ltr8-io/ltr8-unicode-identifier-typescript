@@ -2,10 +2,10 @@
 /**
  * Checks the generated tables of src/ against what they are generated from.
  *
- * `src/version-tables.ts` and `src/joining-tables.ts` hold what no host answers, and are
- * generated from the Unicode data files of `.references/`. The files are the same everywhere, so
- * the tables are regenerated on every host and must come out as committed: this catches a table
- * edited by hand and a table left stale after the generator changed.
+ * `src/version-tables.ts`, `src/joining-tables.ts` and `src/script-tables.ts` hold what no host
+ * answers, and are generated from the Unicode data files of `.references/`. The files are the
+ * same everywhere, so the tables are regenerated on every host and must come out as committed:
+ * this catches a table edited by hand and a table left stale after the generator changed.
  *
  * Exits non-zero on a difference, and when the data files are absent: a check that passed
  * without them would say nothing.
@@ -17,7 +17,7 @@ import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 
 const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
-const FILES = ['src/version-tables.ts', 'src/joining-tables.ts'];
+const FILES = ['src/version-tables.ts', 'src/joining-tables.ts', 'src/script-tables.ts'];
 const GENERATOR = 'scripts/gen-identifier-tables.mjs';
 const READS = '.references/ltr8-unicode-identifier/ucd';
 
