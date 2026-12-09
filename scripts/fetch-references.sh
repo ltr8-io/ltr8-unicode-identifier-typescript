@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
 #
-# Fetches the Java library this one is written against into the gitignored .references/
-# directory, for the Unicode data files it carries: byte for byte as unicode.org serves them, one
-# directory for each Unicode version. scripts/gen-identifier-tables.mjs generates the tables of
-# src/ from them, and test/ucd-tables.test.ts holds the tables to them.
+# Fetches the Unicode data files into the gitignored .references/ directory: the ucd/ directory of
+# ltr8-unicode-identifier, the repository the ports of this library share. The files are byte for
+# byte as unicode.org serves them, one directory for each Unicode version.
+# scripts/gen-identifier-tables.mjs generates the tables of src/ from them, and
+# test/ucd-tables.test.ts holds the tables to them.
 #
-# It is pinned to a commit, never a branch: the data a table is generated from changes with a
-# deliberate commit here and with nothing else.
+# It is pinned to a commit by its full SHA, never a branch or a tag: the data a table is generated
+# from changes with a deliberate commit here and with nothing else.
 #
 # Idempotent: re-running fetches only what changed. Pass --force to fetch from scratch.
 
@@ -15,9 +16,8 @@ set -euo pipefail
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 REF_DIR="$REPO_ROOT/.references"
 
-IDENTIFIER_REPO="https://github.com/ltr8-io/ltr8-unicode-identifier-java"
-# v1.0.0.
-IDENTIFIER_PIN="97aa38941dfb0418c31bb6faafe413df1a64e4e5"
+UCD_REPO="https://github.com/ltr8-io/ltr8-unicode-identifier"
+UCD_PIN="53c0ebed89364bbaea46f432d6c5b97461af6112"
 
 if [ "${1:-}" = "--force" ]; then
   echo "==> --force: removing $REF_DIR"
@@ -26,10 +26,12 @@ fi
 
 mkdir -p "$REF_DIR"
 
-# fetch_pinned <dir> <url> <commit>
-# Shallow-fetches exactly one commit into a checkout at <dir>.
+# fetch_pinned <dir> <url> <commit> <subdirectory>
+# Shallow-fetches exactly one commit into a checkout at <dir> that holds <subdirectory> alone:
+# what else the repository holds is its own instructions, skills and tools, and a copy of them
+# inside this tree would be read as this repository's.
 fetch_pinned() {
-  local dir="$1" url="$2" ref="$3"
+  local dir="$1" url="$2" ref="$3" only="$4"
   local path="$REF_DIR/$dir"
 
   if [ ! -d "$path/.git" ]; then
@@ -37,6 +39,7 @@ fetch_pinned() {
     rm -rf "$path"
     git init --quiet "$path"
     git -C "$path" remote add origin "$url"
+    git -C "$path" sparse-checkout set --no-cone "/$only/"
   fi
 
   local head
@@ -52,7 +55,7 @@ fetch_pinned() {
   echo "    $dir -> $(git -C "$path" rev-parse --short HEAD)"
 }
 
-fetch_pinned ltr8-unicode-identifier-java "$IDENTIFIER_REPO" "$IDENTIFIER_PIN"
+fetch_pinned ltr8-unicode-identifier "$UCD_REPO" "$UCD_PIN" ucd
 
 echo
 echo "References ready in .references/"

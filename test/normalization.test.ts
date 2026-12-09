@@ -87,11 +87,11 @@ describe("NFKC_Casefold, derived from the host's normalization and case mappings
 
   // `DerivedNormalizationProps.txt` states the property for the newest Unicode version carried.
   // A character's value never changes once it is assigned, so the host is held to the file for
-  // every code point the host assigns. The file is the Java library's, so this skips
+  // every code point the host assigns. The file is fetched and not checked in, so this skips
   // without it.
   const file = fileURLToPath(
     new URL(
-      '../.references/ltr8-unicode-identifier-java/src/tables/resources/io/ltr8/unicode/identifier/ucd/18.0.0/DerivedNormalizationProps.txt',
+      '../.references/ltr8-unicode-identifier/ucd/18.0.0/DerivedNormalizationProps.txt',
       import.meta.url,
     ),
   );

@@ -19,7 +19,7 @@ import { dirname, join } from 'node:path';
 const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const FILES = ['src/version-tables.ts', 'src/joining-tables.ts'];
 const GENERATOR = 'scripts/gen-identifier-tables.mjs';
-const READS = '.references/ltr8-unicode-identifier-java';
+const READS = '.references/ltr8-unicode-identifier/ucd';
 
 if (!existsSync(join(REPO_ROOT, READS))) {
   console.error(`${READS} is absent. Run ./scripts/fetch-references.sh first.`);

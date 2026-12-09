@@ -42,7 +42,7 @@ jobs:
             exit 1
           fi
 
-      - name: Fetch the reference library
+      - name: Fetch the Unicode data files
         run: ./scripts/fetch-references.sh
 
       - name: Install dependencies
