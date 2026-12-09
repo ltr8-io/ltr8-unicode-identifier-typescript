@@ -11,9 +11,9 @@
  *                           Canonical_Combining_Class and Indic_Syllabic_Category
  *
  * The source is the Unicode data files themselves, byte for byte as unicode.org serves them, which
- * the Java library `ltr8-unicode-identifier` carries for each version and
- * `scripts/fetch-references.sh` pins. Nothing here asks the host: the host can answer none of
- * these, and a table per version cannot come from the one version a host holds.
+ * `ltr8-unicode-identifier`, the repository the ports of this library share, holds under `ucd/`
+ * for each version and `scripts/fetch-references.sh` pins. Nothing here asks the host: the host
+ * can answer none of these, and a table per version cannot come from the one version a host holds.
  *
  * The newly assigned code points are what tells the versions apart at run time: a host is the
  * newest version all of whose newly assigned code points it assigns.
@@ -47,10 +47,7 @@ const BEFORE_OLDEST = '15.1';
 const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const OUTPUT_PATH = join(REPO_ROOT, 'src/version-tables.ts');
 const JOINING_PATH = join(REPO_ROOT, 'src/joining-tables.ts');
-const DATA_DIR = join(
-  REPO_ROOT,
-  '.references/ltr8-unicode-identifier-java/src/tables/resources/io/ltr8/unicode/identifier/ucd',
-);
+const DATA_DIR = join(REPO_ROOT, '.references/ltr8-unicode-identifier/ucd');
 
 /* ------------------------------------------------------------------------------ data files --- */
 
@@ -65,8 +62,8 @@ function fields(version, file) {
   const path = join(DATA_DIR, `${version}.0`, file);
   if (!existsSync(path)) {
     throw new Error(
-      `${path} does not exist. This generator reads the Unicode data files the Java ` +
-        'library carries; run ./scripts/fetch-references.sh first.',
+      `${path} does not exist. This generator reads the Unicode data files ` +
+        './scripts/fetch-references.sh fetches; run it first.',
     );
   }
   return readFileSync(path, 'utf8')

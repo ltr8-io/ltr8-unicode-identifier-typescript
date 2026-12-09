@@ -8,15 +8,10 @@ import { isPatternWhitespace, isWhitespace } from '../src/properties.js';
 import { UNICODE_VERSIONS, unicodeOf, type UnicodeVersion } from '../src/version.js';
 
 // Every carried table against the Unicode data file it is generated from, over every code
-// point but the surrogates. The files are the Java library's, so each case skips without
-// them.
+// point but the surrogates. The files are fetched and not checked in, so each case skips
+// without them.
 
-const UCD = fileURLToPath(
-  new URL(
-    '../.references/ltr8-unicode-identifier-java/src/tables/resources/io/ltr8/unicode/identifier/ucd/',
-    import.meta.url,
-  ),
-);
+const UCD = fileURLToPath(new URL('../.references/ltr8-unicode-identifier/ucd/', import.meta.url));
 
 const NEWEST = UNICODE_VERSIONS[UNICODE_VERSIONS.length - 1] ?? '18.0';
 
