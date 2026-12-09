@@ -1,6 +1,6 @@
 import { hostJudgement } from './host-version.js';
 import { ZWJ, ZWNJ, joinerPermitted } from './joining-controls.js';
-import { isNormalized, type Normalization } from './normalization.js';
+import { isNormalized, knownForm, type Normalization } from './normalization.js';
 import { isDefaultIgnorable, isWhitespace } from './properties.js';
 import { isIdContinue, isIdStart, isNd, isXidContinue, isXidStart } from './xid.js';
 
@@ -38,7 +38,7 @@ export type IdentifierBase = 'XID' | 'ID' | 'ASCII' | 'NONE';
  * a spoofing surface in any system's names.
  */
 export interface IdentifierProfile {
-  readonly start: IdentifierBase;
+  readonly startBase: IdentifierBase;
   readonly continueBase: IdentifierBase;
   /** Sorted, distinct code points: order and repetition of the facet's text mean nothing. */
   readonly startAdd: readonly number[];
@@ -48,15 +48,27 @@ export interface IdentifierProfile {
   readonly normalization: Normalization;
 }
 
-/** The set of code points `text` holds, sorted and distinct. */
+const NO_CODE_POINTS: readonly number[] = Object.freeze([]);
+
+/** The set of code points `text` holds, sorted and distinct, and frozen: a profile is not changed. */
 export function codePointSet(text: string | undefined): readonly number[] {
-  if (text === undefined) return [];
+  if (text === undefined) return NO_CODE_POINTS;
   const set = new Set<number>();
   for (const character of text) {
     const codePoint = character.codePointAt(0);
     if (codePoint !== undefined) set.add(codePoint);
   }
-  return [...set].sort((a, b) => a - b);
+  return Object.freeze([...set].sort((a, b) => a - b));
+}
+
+const BASES: readonly IdentifierBase[] = ['XID', 'ID', 'ASCII', 'NONE'];
+
+/** `base`, being one of the four: a base misspelled would otherwise be read as the empty set. */
+function knownBase(base: IdentifierBase): IdentifierBase {
+  if (!BASES.includes(base)) {
+    throw new RangeError(`'${base}' is no identifier base: [${BASES.join(', ')}]`);
+  }
+  return base;
 }
 
 /**
@@ -80,25 +92,27 @@ export interface IdentifierProfileDeclaration {
 /**
  * The profile `body`'s declared sets make, coherent or not: for a caller that reports
  * {@link profileIncoherence} to an author of its own. Build once per reader, not per read.
+ *
+ * @throws RangeError if a base or the form is none this library has
  */
 export function identifierProfileOf(body: IdentifierProfileDeclaration): IdentifierProfile {
-  return {
-    start: body.start,
-    continueBase: body.continue,
+  return Object.freeze({
+    startBase: knownBase(body.start),
+    continueBase: knownBase(body.continue),
     startAdd: codePointSet(body.startAdd),
     continueAdd: codePointSet(body.continueAdd),
     medial: codePointSet(body.medial),
     exclude: codePointSet(body.exclude),
-    normalization: body.normalization,
-  };
+    normalization: knownForm(body.normalization),
+  });
 }
 
 /**
  * The profile a declaration makes, which is coherent. What is left out is UAX #31's default
  * identifier in NFC: `XID_Start`, `XID_Continue`, no addition, no exclusion.
  *
- * @throws RangeError if the profile is incoherent ({@link profileIncoherence}), its message
- *   carrying each violation's
+ * @throws RangeError if a base or the form is none this library has, or the profile is incoherent
+ *   ({@link profileIncoherence}), its message carrying each violation's
  */
 export function identifierProfile(
   declaration: Partial<IdentifierProfileDeclaration> = {},
@@ -160,7 +174,7 @@ function isAsciiContinue(codePoint: number): boolean {
 /** Whether `codePoint` may begin a name under `profile`. False for a number that is no code point. */
 export function profileStart(profile: IdentifierProfile, codePoint: number): boolean {
   return (
-    (inBase(profile.start, codePoint, true) || has(profile.startAdd, codePoint)) &&
+    (inBase(profile.startBase, codePoint, true) || has(profile.startAdd, codePoint)) &&
     !has(profile.exclude, codePoint)
   );
 }
@@ -278,7 +292,10 @@ function at(
  */
 function whyNotStart(profile: IdentifierProfile, codePoint: number): string {
   if (has(profile.exclude, codePoint)) return ' -- this profile excludes it';
-  if ((profile.start === 'XID' || profile.start === 'ID') && profile.startAdd.length === 0) {
+  if (
+    (profile.startBase === 'XID' || profile.startBase === 'ID') &&
+    profile.startAdd.length === 0
+  ) {
     return isNd(codePoint) || codePoint === 0x2d || codePoint === 0x2b || codePoint === 0x2e
       ? ' -- an identifier never begins with a digit or a sign'
       : '';
@@ -287,11 +304,11 @@ function whyNotStart(profile: IdentifierProfile, codePoint: number): string {
     ...profile.startAdd.filter((each) => !has(profile.exclude, each)),
   );
   const base =
-    profile.start === 'XID'
+    profile.startBase === 'XID'
       ? 'XID_Start'
-      : profile.start === 'ID'
+      : profile.startBase === 'ID'
         ? 'ID_Start'
-        : profile.start === 'ASCII'
+        : profile.startBase === 'ASCII'
           ? 'the ASCII letters'
           : '';
   if (added === '' && base === '') return ' -- its Start set is empty';
@@ -332,7 +349,7 @@ export function identifierViolation(
       text,
       first,
       0,
-      ` cannot start an identifier${whyNotStart(profile, first)}${byHost(profile.start, first)}`,
+      ` cannot start an identifier${whyNotStart(profile, first)}${byHost(profile.startBase, first)}`,
     );
   }
   let afterMedial = false;
@@ -467,7 +484,7 @@ export function profileIncoherence(profile: IdentifierProfile): Violation[] {
  */
 function startIsEmpty(profile: IdentifierProfile): boolean {
   if (profile.startAdd.some((each) => !has(profile.exclude, each))) return false;
-  const end = profile.start === 'NONE' ? 0 : profile.start === 'ASCII' ? 0x80 : 0x110000;
+  const end = profile.startBase === 'NONE' ? 0 : profile.startBase === 'ASCII' ? 0x80 : 0x110000;
   for (let codePoint = 0; codePoint < end; codePoint++) {
     if (profileStart(profile, codePoint)) return false;
   }

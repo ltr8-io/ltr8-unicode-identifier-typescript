@@ -10,7 +10,7 @@
 import { ranges, removeSources, setEntries } from './encoded.js';
 
 /** The Unicode versions carried, oldest first. */
-export const UNICODE_VERSIONS = ['16.0', '17.0', '18.0'] as const;
+export const UNICODE_VERSIONS = Object.freeze(['16.0', '17.0', '18.0'] as const);
 
 /** A Unicode version carried. */
 export type UnicodeVersion = (typeof UNICODE_VERSIONS)[number];

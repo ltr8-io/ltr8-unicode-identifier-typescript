@@ -60,7 +60,7 @@ let host: DetectedUnicodeVersion | undefined;
 export function hostUnicodeVersion(): DetectedUnicodeVersion {
   if (host === undefined) {
     const unassigned = hostProperty('Cn');
-    host = detectUnicodeVersion((codePoint) => !unassigned(codePoint));
+    host = Object.freeze(detectUnicodeVersion((codePoint) => !unassigned(codePoint)));
   }
   return host;
 }

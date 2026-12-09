@@ -1,5 +1,6 @@
 import {
   hostScriptIds,
+  listedScripts,
   scriptExtensionsOf,
   SCRIPT_BOPOMOFO,
   SCRIPT_COMMON,
@@ -54,17 +55,30 @@ export type RestrictionLevel =
   | 'UNRESTRICTED';
 
 /** The levels, tightest first: a level admits a text exactly when the text's level is it or one before it. */
-export const RESTRICTION_LEVELS: readonly RestrictionLevel[] = [
+export const RESTRICTION_LEVELS: readonly RestrictionLevel[] = Object.freeze([
   'ASCII_ONLY',
   'SINGLE_SCRIPT',
   'HIGHLY_RESTRICTIVE',
   'MODERATELY_RESTRICTIVE',
   'MINIMALLY_RESTRICTIVE',
   'UNRESTRICTED',
-];
+]);
 
-/** Whether `level` restricts scripts at all: levels 5 and 6 do not. */
+/** `level`, being one of the six: a level misspelled would otherwise restrict nothing, or everything. */
+function known(level: RestrictionLevel): RestrictionLevel {
+  if (!RESTRICTION_LEVELS.includes(level)) {
+    throw new RangeError(`'${level}' is no restriction level: [${RESTRICTION_LEVELS.join(', ')}]`);
+  }
+  return level;
+}
+
+/**
+ * Whether `level` restricts scripts at all: levels 5 and 6 do not.
+ *
+ * @throws RangeError if `level` is none of the six
+ */
 export function restrictsScripts(level: RestrictionLevel): boolean {
+  known(level);
   return level !== 'MINIMALLY_RESTRICTIVE' && level !== 'UNRESTRICTED';
 }
 
@@ -72,9 +86,11 @@ export function restrictsScripts(level: RestrictionLevel): boolean {
  * Whether §5.2 also asks, at `level`, that every character be `Identifier_Status=Allowed`: every
  * level but 6. The script conditions are `Unicode.admits`'s and this one is
  * `Unicode.restrictedCharacter`'s.
+ *
+ * @throws RangeError if `level` is none of the six
  */
 export function restrictsCharacters(level: RestrictionLevel): boolean {
-  return level !== 'UNRESTRICTED';
+  return known(level) !== 'UNRESTRICTED';
 }
 
 /**
@@ -291,6 +307,8 @@ export function scriptResolution(version: UnicodeVersion): ScriptResolution {
   return {
     level,
     admits(wanted, text, alsoAdmitted = []) {
+      // Before any answer: a combination naming no script is the caller's error at every level.
+      for (const combination of alsoAdmitted) listedScripts(combination);
       if (!restrictsScripts(wanted)) return true;
       if (wanted === 'ASCII_ONLY') return isAscii(text);
       if (RESTRICTION_LEVELS.indexOf(level(text)) <= RESTRICTION_LEVELS.indexOf(wanted)) {

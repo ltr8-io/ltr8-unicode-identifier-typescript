@@ -41,7 +41,33 @@ export type Normalization =
    */
   | 'ASCII_CASEFOLD';
 
-/** `text` in `form`, the same string when it already is. */
+const FORMS: readonly Normalization[] = [
+  'NONE',
+  'NFC',
+  'NFD',
+  'NFKC',
+  'NFKD',
+  'NFKC_CASEFOLD',
+  'ASCII_CASEFOLD',
+];
+
+/**
+ * `form`, being one of the seven.
+ *
+ * @throws RangeError if it is not, its message listing them
+ */
+export function knownForm(form: Normalization): Normalization {
+  if (!FORMS.includes(form)) {
+    throw new RangeError(`'${form}' is no normalization form: [${FORMS.join(', ')}]`);
+  }
+  return form;
+}
+
+/**
+ * `text` in `form`, the same string when it already is.
+ *
+ * @throws RangeError if `form` is none of the seven
+ */
 export function normalize(form: Normalization, text: string): string {
   switch (form) {
     case 'NONE':
@@ -58,10 +84,16 @@ export function normalize(form: Normalization, text: string): string {
       return nfkcCasefold(text);
     case 'ASCII_CASEFOLD':
       return asciiCasefold(text);
+    default:
+      return normalize(knownForm(form), text);
   }
 }
 
-/** Whether `text` is already in `form`. */
+/**
+ * Whether `text` is already in `form`.
+ *
+ * @throws RangeError if `form` is none of the seven
+ */
 export function isNormalized(form: Normalization, text: string): boolean {
   return normalize(form, text) === text;
 }

@@ -275,9 +275,12 @@ export function scriptOf(codePoint: number): ScriptId {
   return script;
 }
 
-const LATIN_ALONE: readonly ScriptId[] = [SCRIPT_LATIN];
-const COMMON_ALONE: readonly ScriptId[] = [SCRIPT_COMMON];
-const NO_SCRIPTS: readonly ScriptId[] = [];
+// An answer is one array handed to every caller that asks, so it is frozen: a caller that sorted
+// it would change what the next is told.
+const LATIN_ALONE: readonly ScriptId[] = Object.freeze([SCRIPT_LATIN]);
+const COMMON_ALONE: readonly ScriptId[] = Object.freeze([SCRIPT_COMMON]);
+const NO_SCRIPTS: readonly ScriptId[] = Object.freeze([]);
+const UNKNOWN_ALONE: readonly ScriptId[] = Object.freeze([SCRIPT_UNKNOWN]);
 
 const extensions = new Map<number, readonly ScriptId[]>();
 
@@ -285,7 +288,7 @@ const extensions = new Map<number, readonly ScriptId[]>();
  * The `Script_Extensions` of `codePoint` in the host's data (UAX #24): the scripts it is used
  * in, which for most code points is its {@link scriptOf} alone, {@link SCRIPT_COMMON},
  * {@link SCRIPT_INHERITED} and {@link SCRIPT_UNKNOWN} included. A number that is no code point
- * has none. An answer is kept, as {@link scriptOf}'s is, and is not to be changed.
+ * has none. An answer is kept, as {@link scriptOf}'s is, and is frozen.
  */
 export function scriptExtensionsOf(codePoint: number): readonly ScriptId[] {
   if (codePoint >>> 0 !== codePoint || codePoint > 0x10ffff) return NO_SCRIPTS;
@@ -303,7 +306,7 @@ export function scriptExtensionsOf(codePoint: number): readonly ScriptId[] {
   }
   // A script the list lacks leaves a code point of a later host with none: it is of no script
   // known here.
-  const found: readonly ScriptId[] = scripts.length === 0 ? [SCRIPT_UNKNOWN] : scripts;
+  const found = scripts.length === 0 ? UNKNOWN_ALONE : Object.freeze(scripts);
   if (extensions.size >= KEPT) extensions.clear();
   extensions.set(codePoint, found);
   return found;
@@ -312,6 +315,25 @@ export function scriptExtensionsOf(codePoint: number): readonly ScriptId[] {
 /** Every script the host knows of those listed, in the order a code point is asked in. */
 export function hostScriptIds(): readonly ScriptId[] {
   return hostScripts().map((each) => each.id);
+}
+
+const listed: ReadonlySet<string> = new Set(LISTED);
+
+/**
+ * `scripts` as they are, each being a script this library names.
+ *
+ * @throws RangeError if one is not, its message saying how a script is named
+ */
+export function listedScripts(scripts: readonly ScriptId[]): readonly ScriptId[] {
+  for (const id of scripts) {
+    if (!listed.has(id)) {
+      throw new RangeError(
+        `'${id}' is no script: a script is named as the Unicode Character Database ` +
+          "names it, 'Latin' and not 'Latn'",
+      );
+    }
+  }
+  return scripts;
 }
 
 /**

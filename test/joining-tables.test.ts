@@ -5,10 +5,13 @@ import {
   isLetter,
   isNonSpacingMark,
 } from '../src/general-category.js';
+import { hostAssigns } from '../src/host.js';
+import { joinerPermitted, joiningType } from '../src/joining-controls.js';
 import {
   JOINING_TABLES_UNICODE_VERSION,
   isExplicitlyNotTransparent,
   isExplicitlyTransparent,
+  isJoinCausing,
   isLeftJoining,
   isNonzeroCombiningClass,
   isRightJoining,
@@ -59,6 +62,36 @@ describe('the joining tables', () => {
       expect(holds(-1)).toBe(false);
       expect(holds(0x110000)).toBe(false);
     }
+  });
+
+  it('hold nothing at a code point the host does not assign', () => {
+    // The tables are of the newest version carried, so on a host of an earlier one they list
+    // characters it lacks.
+    const tables = [
+      isLeftJoining,
+      isRightJoining,
+      isJoinCausing,
+      isExplicitlyTransparent,
+      isExplicitlyNotTransparent,
+      isVirama,
+      isNonzeroCombiningClass,
+      isVowelDependent,
+    ];
+    const wrong: string[] = [];
+    for (let codePoint = 0; codePoint <= 0x10ffff && wrong.length < 10; codePoint++) {
+      if (hostAssigns(codePoint)) continue;
+      if (tables.some((holds) => holds(codePoint)) || joiningType(codePoint) !== 'NON_JOINING') {
+        wrong.push(codePoint.toString(16));
+      }
+    }
+    expect(wrong).toEqual([]);
+  });
+
+  it('permit a joiner between two letters only where the host assigns them', () => {
+    // U+088F ARABIC LETTER NOON WITH RING ABOVE is Dual_Joining, and new in Unicode 17.0.
+    const text = String.fromCodePoint(0x088f, 0x200c, 0x088f);
+    expect(joiningType(0x088f)).toBe(hostAssigns(0x088f) ? 'DUAL_JOINING' : 'NON_JOINING');
+    expect(joinerPermitted(text, 1)).toBe(hostAssigns(0x088f));
   });
 });
 
