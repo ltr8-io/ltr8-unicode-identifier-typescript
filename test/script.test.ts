@@ -13,7 +13,9 @@ import {
   SCRIPT_LATIN,
   SCRIPT_UNKNOWN,
 } from '../src/script.js';
-import { hostProperty } from '../src/host.js';
+import { SCRIPT_NAMES, SCRIPT_NAMES_UNICODE_VERSION } from '../src/script-tables.js';
+import { hostProperty, hostPropertyIfKnown } from '../src/host.js';
+import { UNICODE_VERSIONS } from '../src/version.js';
 
 // The Script property `restriction-level.ts` and `joining-controls.ts` build on, which the host
 // answers a script at a time.
@@ -59,8 +61,9 @@ describe('scriptOf (UAX #24 Script)', () => {
   });
 
   it('names a script for every code point the host gives one', () => {
-    // The scripts are listed in `script.ts`, the host naming none itself. A host of a Unicode
-    // version with a script the list lacks fails here, which is when the list is to grow.
+    // The scripts are listed in `script-tables.ts`, the host naming none itself. A host of a
+    // Unicode version with a script the list lacks fails here: the list is of the newest version
+    // carried, and that host is of a later one.
     const unknown = hostProperty('Script=Unknown');
     const unnamed: string[] = [];
     for (let cp = 0x80; cp <= 0x10ffff; cp++) {
@@ -108,6 +111,21 @@ describe('scriptNamed (UCD Script property value names)', () => {
   it('does not accept the four-letter ISO 15924 alias form -- only the long-form name', () => {
     expect(scriptNamed('Latn')).toBeUndefined();
     expect(scriptNamed('Cyrl')).toBeUndefined();
+  });
+
+  it('names the scripts of the newest version carried, and of those the ones the host knows', () => {
+    expect(SCRIPT_NAMES_UNICODE_VERSION).toBe(UNICODE_VERSIONS[UNICODE_VERSIONS.length - 1]);
+    // A host of an earlier version knows fewer: a property escape naming a script it lacks is a
+    // SyntaxError there, and the name is no script on that host.
+    for (const name of SCRIPT_NAMES) {
+      const known = hostPropertyIfKnown(`Script=${name}`) !== undefined;
+      expect(scriptNamed(name), name).toBe(known ? name : undefined);
+    }
+  });
+
+  it('names no script Katakana_Or_Hiragana, a value of Script that no code point has', () => {
+    expect(SCRIPT_NAMES).not.toContain('Katakana_Or_Hiragana');
+    expect(scriptNamed('Katakana_Or_Hiragana')).toBeUndefined();
   });
 
   it('is case-sensitive, matching the UCD spelling exactly', () => {

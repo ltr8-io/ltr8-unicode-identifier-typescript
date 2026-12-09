@@ -233,6 +233,7 @@ describe('an argument that is none of the values its parameter has', () => {
     }
     // A script named rightly that the host may not carry is no error: it covers nothing there.
     expect(UNICODE.admits('SINGLE_SCRIPT', `${cp(0x0430)}bc`, [['Tai_Yo', 'Latin']])).toBe(false);
+    expect(UNICODE.admits('SINGLE_SCRIPT', `${cp(0x0430)}bc`, [['Seal', 'Latin']])).toBe(false);
     expect(UNICODE.admits('SINGLE_SCRIPT', `${cp(0x0430)}bc`, [['Latin', 'Cyrillic']])).toBe(true);
   });
 });
