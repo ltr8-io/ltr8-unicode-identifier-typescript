@@ -42,6 +42,38 @@ jobs:
             exit 1
           fi
 
+      # `npm stage` is new in npm 11.15.0. This job installs no npm: it stages with the one its
+      # Node brings, which nothing here chooses. So an npm that cannot stage is refused before
+      # anything is built, where the last step would fail on a command that npm does not know.
+      - name: Refuse an npm that cannot stage
+        run: |
+          needed=11.15.0
+          found="$(npm --version)"
+          number='(0|[1-9][0-9]*)'
+          version="^$number\.$number\.$number(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$"
+          if ! [[ "$found" =~ $version ]]; then
+            echo "::error::npm --version printed '$found', which is no version"
+            exit 1
+          fi
+          major="${BASH_REMATCH[1]}" minor="${BASH_REMATCH[2]}" patch="${BASH_REMATCH[3]}"
+          prerelease="${BASH_REMATCH[4]}"
+          [[ "$needed" =~ $version ]]
+          if (( major != BASH_REMATCH[1] )); then
+            stages=$(( major > BASH_REMATCH[1] ))
+          elif (( minor != BASH_REMATCH[2] )); then
+            stages=$(( minor > BASH_REMATCH[2] ))
+          elif (( patch != BASH_REMATCH[3] )); then
+            stages=$(( patch > BASH_REMATCH[3] ))
+          else
+            # A prerelease precedes its release, so one of the version needed is before it.
+            stages=$(( ${#prerelease} == 0 ))
+          fi
+          if (( stages == 0 )); then
+            echo "::error::npm is $found, and npm stage needs npm $needed or later"
+            exit 1
+          fi
+          echo "npm $found can stage: npm stage needs npm $needed or later"
+
       - name: Fetch the Unicode data files
         run: ./scripts/fetch-references.sh
 

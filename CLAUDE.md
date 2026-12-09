@@ -134,14 +134,17 @@ it.
 1. A change sets the version to the release, in `package.json` and `package-lock.json` alike
    (`npm version <version> --no-git-tag-version`), and its commit on `main` is tagged `v<version>`.
 2. Pushing the tag runs the release workflow. It refuses a tag that is not `v` and the version
-   `package.json` states, or whose commit is not on `main`, runs the steps of the CI job, and ends
-   with `npm stage publish --provenance`, under the tag `latest`, or `next` for a prerelease. npm
-   holds the version and shows it to nobody.
+   `package.json` states, or whose commit is not on `main`, and an npm that cannot stage, runs the
+   steps of the CI job, and ends with `npm stage publish --provenance`, under the tag `latest`, or
+   `next` for a prerelease. npm holds the version and shows it to nobody.
 3. The owner looks at what is held (`npm stage list @ltr8/unicode-identifier`,
    `npm stage download <stage-id>`) and publishes it with `npm stage approve <stage-id>`, or on
    npmjs.com; either asks for the owner's second factor. Nothing else publishes it.
 
-The `npm stage` commands need npm 11.15.0 or later.
+The `npm stage` commands need npm 11.15.0 or later, the version they are new in. The workflow
+stages with the npm its Node brings and installs none, so it states the same number (`needed`, in
+the step that refuses) and stops before it builds anything where that npm is older. A prerelease
+of 11.15.0 itself is refused, a prerelease preceding its release.
 
 The workflow is the package's trusted publisher only once the owner makes it so, and a package
 that does not exist yet has none: the first version is staged by the owner, signed in. After it,
