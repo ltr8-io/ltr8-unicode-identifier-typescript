@@ -335,7 +335,7 @@ function build() {
 import { ranges, removeSources, setEntries } from './encoded.js';
 
 /** The Unicode versions carried, oldest first. */
-export const UNICODE_VERSIONS = [${VERSIONS.map((v) => `'${v}'`).join(', ')}] as const;
+export const UNICODE_VERSIONS = Object.freeze([${VERSIONS.map((v) => `'${v}'`).join(', ')}] as const);
 
 /** A Unicode version carried. */
 export type UnicodeVersion = (typeof UNICODE_VERSIONS)[number];
@@ -491,7 +491,7 @@ function buildJoining() {
 
 /** ${doc} */
 export function ${name}(codePoint: number): boolean {
-  return inRanges((${constant} ??= ranges('${encoded}')), codePoint);
+  return inRanges((${constant} ??= ranges('${encoded}')), codePoint) && hostAssigns(codePoint);
 }
 `;
   });
@@ -503,7 +503,8 @@ export function ${name}(codePoint: number): boolean {
  *
  * One table serves every host: a later Unicode version states these for the characters it adds
  * and leaves the ones it had, so a host of an earlier version is answered rightly for every
- * character it assigns.
+ * character it assigns. A character it does not assign has none of them: each table is read only
+ * where the host assigns the code point.
  *
  * \`Joining_Type=Transparent\` is \`ArabicShaping.txt\`'s default for an unlisted \`Mn\`, \`Me\` or
  * \`Cf\`, so it is carried as the ranges where an explicit value disagrees with that default.
@@ -513,6 +514,7 @@ export function ${name}(codePoint: number): boolean {
  */
 
 import { inRanges, ranges } from './encoded.js';
+import { hostAssigns } from './host.js';
 
 /** The Unicode version these tables are of. */
 export const JOINING_TABLES_UNICODE_VERSION = '${newest}';

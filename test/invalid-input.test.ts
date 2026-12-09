@@ -3,6 +3,7 @@ import { isFormatControl, isLetter } from '../src/general-category.js';
 import {
   identifierEnd,
   identifierProfile,
+  identifierProfileOf,
   identifierViolation,
   profileAdds,
   profileAdmits,
@@ -21,7 +22,11 @@ import {
   type Normalization,
 } from '../src/normalization.js';
 import { isDefaultIgnorable, isPatternWhitespace, isWhitespace } from '../src/properties.js';
-import { RESTRICTION_LEVELS } from '../src/restriction-level.js';
+import {
+  RESTRICTION_LEVELS,
+  restrictsCharacters,
+  restrictsScripts,
+} from '../src/restriction-level.js';
 import { UNICODE_VERSIONS, unicodeLatest, unicodeOf, unicodeVersionOf } from '../src/version.js';
 import { isIdContinue, isIdStart, isXidContinue, isXidStart } from '../src/xid.js';
 
@@ -164,6 +169,71 @@ describe('an index that is not within the text', () => {
     for (const from of [-1, text.length + 1, Number.MIN_SAFE_INTEGER, Number.MAX_SAFE_INTEGER]) {
       expect(() => identifierEnd(PROFILE, text, from), String(from)).toThrow(RangeError);
     }
+  });
+});
+
+describe('an argument that is none of the values its parameter has', () => {
+  // A caller in JavaScript, or one passing on what a configuration says, meets no type checker:
+  // a value misspelled is refused, and never read as some other value.
+
+  it('is a RangeError where it names a version', () => {
+    for (const version of ['15.0', '16', 'latest', '', undefined, null, 16]) {
+      expect(() => unicodeOf(version as never), String(version)).toThrow(RangeError);
+    }
+    expect(() => unicodeOf('15.0' as never)).toThrow("'15.0'");
+    expect(() => unicodeOf('15.0' as never)).toThrow('[16.0, 17.0, 18.0]');
+  });
+
+  it('is a RangeError where it names a form', () => {
+    for (const form of ['nfc', 'NFKC_Casefold', '', undefined]) {
+      expect(() => normalize(form as never, 'caf\u00e9'), String(form)).toThrow(RangeError);
+      expect(() => isNormalized(form as never, 'caf\u00e9'), String(form)).toThrow(RangeError);
+      expect(() => identifierProfile({ normalization: form as never }), String(form)).toThrow(
+        form === undefined ? 'no normalization form' : `'${form}' is no normalization form`,
+      );
+    }
+    expect(() => normalize('nfc' as never, 'a')).toThrow(
+      '[NONE, NFC, NFD, NFKC, NFKD, NFKC_CASEFOLD, ASCII_CASEFOLD]',
+    );
+  });
+
+  it('is a RangeError where it names a base', () => {
+    for (const base of ['xid', 'Ascii', '', null]) {
+      expect(() => identifierProfile({ start: base as never }), String(base)).toThrow(
+        'is no identifier base: [XID, ID, ASCII, NONE]',
+      );
+      expect(() => identifierProfile({ continue: base as never }), String(base)).toThrow(
+        'is no identifier base: [XID, ID, ASCII, NONE]',
+      );
+      expect(() =>
+        identifierProfileOf({ start: 'XID', continue: base as never, normalization: 'NFC' }),
+      ).toThrow(RangeError);
+    }
+  });
+
+  it('is a RangeError where it names a level', () => {
+    for (const level of ['SINGLE', 'single_script', '', undefined]) {
+      expect(() => UNICODE.admits(level as never, 'abc'), String(level)).toThrow(RangeError);
+      expect(() => UNICODE.admits(level as never, 'abc', [['Latin']])).toThrow(RangeError);
+      expect(() => UNICODE.admits(level as never, 'abc', PROFILE)).toThrow(RangeError);
+      expect(() => restrictsScripts(level as never)).toThrow(RangeError);
+      expect(() => restrictsCharacters(level as never)).toThrow(RangeError);
+    }
+    expect(() => UNICODE.admits('SINGLE' as never, 'abc')).toThrow(
+      "'SINGLE' is no restriction level: [ASCII_ONLY, SINGLE_SCRIPT, HIGHLY_RESTRICTIVE, " +
+        'MODERATELY_RESTRICTIVE, MINIMALLY_RESTRICTIVE, UNRESTRICTED]',
+    );
+  });
+
+  it('is a RangeError where a combination names no script, at every level', () => {
+    for (const level of RESTRICTION_LEVELS) {
+      expect(() => UNICODE.admits(level, 'abc', [['Latin'], ['Latn', 'Cyrl']]), level).toThrow(
+        "'Latn' is no script",
+      );
+    }
+    // A script named rightly that the host may not carry is no error: it covers nothing there.
+    expect(UNICODE.admits('SINGLE_SCRIPT', `${cp(0x0430)}bc`, [['Tai_Yo', 'Latin']])).toBe(false);
+    expect(UNICODE.admits('SINGLE_SCRIPT', `${cp(0x0430)}bc`, [['Latin', 'Cyrillic']])).toBe(true);
   });
 });
 

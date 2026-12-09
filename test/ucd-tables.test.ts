@@ -155,17 +155,21 @@ describe.skipIf(!present)('the joining tables', () => {
   });
 
   it("give the conjunct properties as the newest version's files state them", () => {
+    // Held where the host assigns: a table is read nowhere else, the files being of a version
+    // that may be newer than the host's.
     const combining = fields(NEWEST, 'DerivedCombiningClass.txt');
     expect(
       differences(
         codePointsWhere(combining, (row) => row[1] === '9'),
         isVirama,
+        hostAssigns,
       ),
     ).toEqual([]);
     expect(
       differences(
         codePointsWhere(combining, (row) => row[1] !== '0'),
         isNonzeroCombiningClass,
+        hostAssigns,
       ),
     ).toEqual([]);
     expect(
@@ -175,6 +179,7 @@ describe.skipIf(!present)('the joining tables', () => {
           (row) => row[1] === 'Vowel_Dependent',
         ),
         isVowelDependent,
+        hostAssigns,
       ),
     ).toEqual([]);
   });

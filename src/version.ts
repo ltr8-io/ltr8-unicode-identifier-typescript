@@ -173,7 +173,7 @@ function build(version: UnicodeVersion): Unicode {
   const restricted = (text: string, profile: IdentifierProfile): Violation | undefined =>
     restrictedCharacterBy(isIdentifierAllowed, profile, text);
 
-  return {
+  const unicode: Unicode = {
     version,
     isIdentifierAllowed,
     skeleton,
@@ -195,6 +195,7 @@ function build(version: UnicodeVersion): Unicode {
       );
     },
   };
+  return Object.freeze(unicode);
 }
 
 /**
@@ -203,7 +204,7 @@ function build(version: UnicodeVersion): Unicode {
  * @throws RangeError if `text` names no carried version, its message listing those carried
  */
 export function unicodeVersionOf(text: string): UnicodeVersion {
-  const version = UNICODE_VERSIONS.find((each) => each === text);
+  const version = UNICODE_VERSIONS.find((each) => each === (text as unknown));
   if (version === undefined) {
     throw new RangeError(
       `'${text}' is no Unicode version carried: [${UNICODE_VERSIONS.join(', ')}]`,
@@ -214,11 +215,15 @@ export function unicodeVersionOf(text: string): UnicodeVersion {
 
 const INSTANCES = new Map<UnicodeVersion, Unicode>();
 
-/** `version`'s tables, whatever the host's character data; always the same object for a version. */
+/**
+ * `version`'s tables, whatever the host's character data; always the same object for a version.
+ *
+ * @throws RangeError if `version` is no carried version, as {@link unicodeVersionOf}
+ */
 export function unicodeOf(version: UnicodeVersion): Unicode {
   let instance = INSTANCES.get(version);
   if (instance === undefined) {
-    instance = build(version);
+    instance = build(unicodeVersionOf(version));
     INSTANCES.set(version, instance);
   }
   return instance;

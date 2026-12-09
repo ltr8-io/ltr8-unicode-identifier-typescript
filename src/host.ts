@@ -22,6 +22,17 @@ export function hostProperty(property: string): (codePoint: number) => boolean {
     pattern.test(String.fromCodePoint(codePoint));
 }
 
+const unassigned = hostProperty('Cn');
+
+/**
+ * Whether the host's character data assigns `codePoint`. A table carried at a newer version than
+ * the host's is read only where this holds: a character the host does not assign has no
+ * property, whatever a later version says of it.
+ */
+export function hostAssigns(codePoint: number): boolean {
+  return codePoint >>> 0 === codePoint && codePoint <= 0x10ffff && !unassigned(codePoint);
+}
+
 /** {@link hostProperty}, or `undefined` where the host knows no such property or value. */
 export function hostPropertyIfKnown(
   property: string,

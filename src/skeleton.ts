@@ -66,7 +66,7 @@ export interface ConfusableScope {
 /** An empty {@link ConfusableScope} judging by `skeleton`. */
 export function confusableScopeBy(skeleton: (text: string) => string): ConfusableScope {
   const bySkeleton = new Map<string, string>();
-  return {
+  return Object.freeze({
     add(name: string): ConfusableCollision | undefined {
       const key = skeleton(name);
       const previous = bySkeleton.get(key);
@@ -81,7 +81,7 @@ export function confusableScopeBy(skeleton: (text: string) => string): Confusabl
       return previous === undefined || previous === name ? undefined : previous;
     },
     size: () => bySkeleton.size,
-  };
+  });
 }
 
 /**

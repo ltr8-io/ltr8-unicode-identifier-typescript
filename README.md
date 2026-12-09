@@ -116,7 +116,9 @@ identifier in NFC. A caller states what differs:
 | `exclude`           | Characters removed from every set                                           |
 | `normalization`     | The form a name must be in                                                  |
 
-It throws a `RangeError` for a profile that would admit nothing or admit ambiguously.
+It throws a `RangeError` for a profile that would admit nothing or admit ambiguously. The profile
+built is a record of `startBase`, `continueBase`, the four sets as sorted code points, and
+`normalization`.
 `identifierProfileOf(declaration)` builds the same profile unchecked, and
 `profileIncoherence(profile)` lists what is wrong with one without throwing.
 
@@ -279,19 +281,23 @@ That is the whole of it. The tables, their encoding and the resolution of script
   as two.
 - **A number that is no code point has no property.** Every property is `false` of `-1`, `NaN`,
   `0x110000` and `65.5`, and such a number is of the script `'Unknown'`.
-- **A wrong argument is a `RangeError`**: a version not carried, an incoherent profile, an index
-  outside the text. The library has no error class of its own.
+- **A wrong argument is a `RangeError`**: a version not carried, a form, a base, a level or a
+  script that is none the library names, an incoherent profile, an index outside the text. A value
+  misspelled is refused and never read as another. The library has no error class of its own.
 - **Nothing is refused for you.** A violation is a value returned. Which profile, form and level
   apply, and what to do with a refusal, are the caller's policy.
 - **A profile and a `Unicode` are immutable**, and a `Unicode`'s members are functions that hold
-  it, so each may be passed on its own.
+  it, so each may be passed on its own. An answer that is kept is frozen: the scripts of a code
+  point are one array, handed to every caller that asks.
 - **The first question about a version or a script costs a few milliseconds**, the host being asked
   once and a table decoded once; the answers are kept.
 
 ## Where this differs from the Java
 
-- A property the host answers is the host's here, and the Java carries a table of each for every
-  version. So `unicodeOf` forces UTS #39's tables and rules, and not what `XID_Start` holds.
+- `Script_Extensions` is the host's here whatever version is forced, where the Java carries it for
+  each version. So `unicodeOf` forces UTS #39's two tables and its rules, and the Java's forced
+  version the scripts a character is used with as well. The identifier properties,
+  General_Category, Script and the normalization forms are the platform's in both.
 - Versions 16.0, 17.0 and 18.0 are carried, where the Java also carries 15.0 and 15.1.
 - A profile is declared by a record where the Java has a builder, and what the Java's profile and
   `Unicode` answer as methods are functions taking the profile, or members of a `Unicode`.
@@ -299,6 +305,10 @@ That is the whole of it. The tables, their encoding and the resolution of script
   place has no `index` where the Java's is `-1`.
 - A script is its Unicode Character Database name as a string, JavaScript having no
   `Character.UnicodeScript`.
+- A level, the scripts of a text and `admits` judge a whole text, where the Java also takes a
+  range of one.
+- `profileStart`, `profileContinue`, `profileMedial`, `profileAdmits` and `profileAdds` are the
+  Java profile's `isStart`, `isContinue`, `isMedial`, `isIdentifierCharacter` and `adds`.
 - `hostUnicodeVersion`, `detectUnicodeVersion`, `describeHostUnicode` and `hostJudgement` have no
   Java counterpart.
 

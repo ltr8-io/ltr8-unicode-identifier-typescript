@@ -103,7 +103,7 @@ describe('an identifier profile', () => {
       normalization: 'NFKC',
     });
     expect(built).toEqual({
-      start: 'ID',
+      startBase: 'ID',
       continueBase: 'ASCII',
       startAdd: [0x24, 0x5f],
       continueAdd: [0x2d, 0xb7],
