@@ -1,3 +1,6 @@
+.DS_Store
+.idea/
+*.tgz
 coverage/
 dist/
 node_modules/
