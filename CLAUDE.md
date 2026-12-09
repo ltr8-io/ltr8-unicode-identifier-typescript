@@ -114,11 +114,100 @@ at hand, never a `dist/` left from an earlier build.
 
 ## Shipping a change
 
-Code work follows the `/shipit` skill (`.claude/skills/shipit`): the hub issue, branch off `main`,
-PR, CI green for the head commit, and a merge commit on the owner's word. Two stops hold on every
-change: before each commit, and at the open PR. A merge is never unprompted, and the word to merge
-one PR is not the word for the next. A small change to prose alone needs no issue, and commits to
-`main` when the owner says to commit.
+Every change reaches `main` through a pull request, prose included: nothing is committed to `main`
+directly. `main` is protected: it takes only a pull request on which the checks `Node 24.3.0`,
+`Node 24` and `Node 26` passed. They are the names the CI matrix gives its jobs
+(`.github/workflows/ci.yml`), and the checks required move when the matrix does. A commit to a
+branch, a push and a pull request wait for nothing. The manager merges, and a worker never does.
+Only a release waits for the owner's word ([Releasing](#releasing)).
+
+Code is anything touching `src/`, `test/`, `scripts/`, the workflows or the build. Documentation
+is prose that none of them reads: `README.md`, this file, `CONTRIBUTING.md`.
+
+1. **The issue at the hub that the work starts from**
+   (`gh issue view <n> -R ltr8-io/ltr8-unicode-identifier`): the defect or the goal, with its
+   reduction. It is the durable record of why, and it exists before the work does. No issue is
+   opened in this repository; where code work has none at the hub, say so and wait for it. A
+   change of prose alone needs none.
+2. **A branch off an up-to-date `main`**, named for the change in words.
+3. **The checks before the pull request is opened**, [below](#before-the-pull-request-is-opened).
+4. **One commit, or the cadence the work was given.** Its message ends
+   `Refs ltr8-io/ltr8-unicode-identifier#N`, then the co-author line. Never a closing keyword
+   (`Closes`, `Fixes`, `Resolves`) against a hub issue, in a commit or in a pull request: it would
+   close the issue at the merge, and an issue that names ports is closed at the hub, when its fix
+   is released in every port it names. Another repository's issue or pull request is named in
+   words and never as `owner/repo#N`, which GitHub shows on that issue or pull request.
+5. **`git push -u origin <branch>`, then `gh pr create --base main`.** The pull request names the
+   issue as the commit does, and says what changed, what was verified and what was not.
+6. **A CI result is matched to the head commit's SHA before it is believed.**
+   `gh pr checks --watch` can return at once with the previous commit's finished run:
+
+   ```
+   SHA=$(git rev-parse HEAD)
+   gh run list --branch "$(git branch --show-current)" --json headSha,databaseId,status,conclusion \
+     --jq ".[] | select(.headSha == \"$SHA\")"
+   gh run watch <id> --exit-status        # never piped: a pipe reports the last command's status
+   gh run view <id> --json headSha,status,conclusion
+   ```
+
+   The pull request's link and the conclusion for that SHA are reported, with each Node of the
+   matrix.
+
+7. **A pull request of code is assessed by an agent that did not write it**, given the repository
+   and the pull request and nothing else. A finding goes back to the writer, and the pull request
+   is assessed again. A pull request of documentation alone needs no assessment.
+8. **The merge is the manager's**: `gh pr merge <n> --merge`, a merge commit, which keeps the
+   branch visible in history, when the checks passed for the head commit and, for code, the
+   assessment is clean. The hub issue stays open, the pull request linked from it: closing it is
+   the hub's, at the release.
+9. **A merged branch is deleted once its issue is closed**, on GitHub and in the local clone, by
+   the manager.
+
+A tag is no part of this: pushing `v<version>` starts a release, which waits for the owner's word
+for that version.
+
+### Before the pull request is opened
+
+Run these and report the results; fix what fails. Every change runs the first, one of
+documentation alone included: `format:check` reads Markdown, and the archive carries the README.
+The others apply where the change touches what they name.
+
+1. **The CI job, every step and in its order** ([Build](#build)), on the oldest Node CI runs,
+   24.3.0, and on the newest line of its matrix: the fetch script, `npm ci` and never a fresh
+   resolve, typecheck, lint, format, `check:tables`, the tests, the build, `check:package`, the
+   smoke test. Count the tests that ran from the test run's summary. Say which Node ran them and
+   which Unicode version each carries (`node -p process.versions.unicode`), and which Node of the
+   matrix did not run here: the tests judge the host's data, and CI runs every Node of the matrix.
+   `test/ucd-tables.test.ts` skips without `.references/`, so a run without the fetch proves no
+   table.
+2. **A fix's test fails without the fix.** Undo the source change in the working tree, rerun the
+   new test, watch it fail, restore. Say in the report that you did. A test that passes either way
+   guards nothing.
+3. **Comments in every edited file say why, never what**: the ones the edit made untrue or
+   unnecessary are deleted, and none was added to describe the change
+   ([Conventions](#conventions)). No literal invisible character was added.
+4. **`README.md` says what the library now does.** A change a caller can see changes the README in
+   the same commit: the surface, the refusals, the versions carried, and where this differs from
+   the Java.
+5. **The [Invariants](#invariants) are updated only if an invariant changed**, and each still
+   names the test that holds it.
+6. **A change to a table, the generator or the pin regenerates.** `npm run gen:tables` leaves
+   `git status` clean, the generated files being committed; a generated file is never edited by
+   hand.
+7. **A change to the surface is a change for its consumers.** `test/surface.test.ts` lists the
+   exports and the members exactly. A version is published, so the names are fixed: a rename is a
+   major version (the hub's `docs/releasing.md`), and is reported with the consumers known to
+   import it, for the owner to have mirrored there.
+8. **The answers are still the other ports'**, where the change touches one the ports share. The
+   comparison of the ports is the hub's (`conformance/run.sh` there), run by the manager on hosts
+   of one Unicode version: ask the manager for it, or say that it was not done. Where matching
+   another port would mean answering against the host, the host wins
+   ([It answers as its host does](#it-answers-as-its-host-does)), and the difference is listed in
+   the hub's `docs/differences.md`.
+9. **The hub's open issues are swept** (`gh issue list -R ltr8-io/ltr8-unicode-identifier`): of
+   each, does this branch settle it, or make it false? One it settles is named in the commit as
+   the work's own issue is. One it makes false is reported to the manager, who keeps the issues:
+   none is edited from here.
 
 ## Releasing
 
@@ -127,12 +216,13 @@ owner's word for that version. No npm token is stored anywhere. `.github/workflo
 stages a version and nothing more, and staging publishes nothing.
 
 The version released is the project's: every port releases it, each by its own steps and on the
-owner's word for that version of that port, under the rules of the hub's `docs/releasing.md`. The
-first version this port releases is 1.0.1, the project version it joins at: there is no 1.0.0 of
-it.
+owner's word for that version of that port, under the rules of the hub's `docs/releasing.md`. This
+port's first version is 1.0.1, the project version it joins at: there is no 1.0.0 of it.
 
 1. A change sets the version to the release, in `package.json` and `package-lock.json` alike
-   (`npm version <version> --no-git-tag-version`), and its commit on `main` is tagged `v<version>`.
+   (`npm version <version> --no-git-tag-version`), through a pull request as every change does,
+   and a commit on `main` that states it is tagged `v<version>`, on the owner's word for that
+   version.
 2. Pushing the tag runs the release workflow. It refuses a tag that is not `v` and the version
    `package.json` states, or whose commit is not on `main`, and an npm that cannot stage, runs the
    steps of the CI job, and ends with `npm stage publish --provenance`, under the tag `latest`, or
@@ -146,11 +236,23 @@ stages with the npm its Node brings and installs none, so it states the same num
 the step that refuses) and stops before it builds anything where that npm is older. A prerelease
 of 11.15.0 itself is refused, a prerelease preceding its release.
 
-The workflow is the package's trusted publisher only once the owner makes it so, and a package
-that does not exist yet has none: the first version is staged by the owner, signed in. After it,
-`npm trust github @ltr8/unicode-identifier --file release.yml --repo
-ltr8-io/ltr8-unicode-identifier-typescript --allow-stage-publish` makes the workflow the trusted
-publisher. A workflow with no trusted publisher fails its last step with E401.
+npm takes the last step from the package's trusted publisher alone, which the workflow is only
+once the owner makes it so: `npm trust github @ltr8/unicode-identifier --file release.yml --repo
+ltr8-io/ltr8-unicode-identifier-typescript --allow-stage-publish`. Nothing in this repository
+says whether it is: `npm trust list @ltr8/unicode-identifier` is the owner's to ask.
+
+A run that npm does not take as the trusted publisher passes every step but the last, which fails
+with E401 and stages nothing. The run of the tag `v1.0.1` is one: npm answers its token exchange
+"package not found", a package that does not exist having no trusted publisher. The last step
+signs its provenance statement and enters it in the public transparency log before npm refuses,
+so a refused run leaves a statement for a version it did not stage.
+
+Version 1.0.1 was staged by the owner, signed in, and carries no provenance statement
+(`npm view @ltr8/unicode-identifier@1.0.1 dist.attestations` prints nothing). The workflow asks
+for the statement with `--provenance`, so that a version it stages carries one.
+
+`npm view @ltr8/unicode-identifier versions` lists `0.0.0-stage` beside 1.0.1. It is npm's own,
+described there as a temporary placeholder for staged publishing, and no release of this port.
 
 ## Conventions
 
