@@ -1,6 +1,6 @@
 {
   "name": "@ltr8/unicode-identifier",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "type": "module",
   "sideEffects": false,
   "license": "Apache-2.0",
@@ -30,7 +30,7 @@
     "url": "git+https://github.com/ltr8-io/ltr8-unicode-identifier-typescript.git"
   },
   "bugs": {
-    "url": "https://github.com/ltr8-io/ltr8-unicode-identifier-typescript/issues"
+    "url": "https://github.com/ltr8-io/ltr8-unicode-identifier/issues"
   },
   "publishConfig": {
     "access": "public"

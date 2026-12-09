@@ -3,19 +3,19 @@ name: shipit
 description:
   Take finished code work in this repo from working tree to an open, CI-green pull request - the
   pre-PR checklist (the CI job's steps on the local Node, a fix's test shown to fail, comments,
-  README, CLAUDE.md), then issue, branch, commit, PR, and a CI result verified against the HEAD
-  commit. Use when the user says "ship it", "same flow", "issue, branch, PR", or asks to open a PR
-  for a change touching sources, tests, scripts or the build.
+  README, CLAUDE.md), then the hub issue, branch, commit, PR, and a CI result verified against the
+  HEAD commit. Use when the user says "ship it", "same flow", "issue, branch, PR", or asks to open
+  a PR for a change touching sources, tests, scripts or the build.
 ---
 
 # Ship a change
 
 The flow for **code work**: anything touching `src/`, `test/`, `scripts/`, the workflows or the
-build. A small doc-only tidy (`README.md`, `CLAUDE.md`) skips all of it: commit directly on `main`
-when asked to commit.
+build. A small doc-only tidy (`README.md`, `CLAUDE.md`, `CONTRIBUTING.md`) skips all of it: commit
+directly on `main` when asked to commit.
 
-It is the flow of the Java library this one is the counterpart of (`ltr8-unicode-identifier-java`,
-`.claude/skills/shipit`), with this repository's checks.
+It is the hub's flow (`../ltr8-unicode-identifier/.claude/skills/shipit`), with this repository's
+checks and with the issue at the hub.
 
 Two stops are built in, and neither is optional:
 
@@ -52,18 +52,26 @@ status` clean, the generated files being committed; a generated file is never ed
 7. **A change to the surface is a change for its consumers.** `test/surface.test.ts` lists the
    exports and the members exactly. Until a version is published the names are free to change, and a
    rename is reported with the consumers known to import it, for the owner to have mirrored there.
-8. **The answers are still the Java's**, where the change touches one the two libraries share:
-   compare them on hosts of one Unicode version, or say that it was not done. Where matching the
-   Java would mean answering against the host, the host wins (`CLAUDE.md`, It answers as its host
-   does), and the difference is listed.
+8. **The answers are still the other ports'**, where the change touches one the ports share. The
+   comparison of the ports is the hub's (`conformance/run.sh` there), run by the manager on hosts
+   of one Unicode version: ask the manager for it, or say that it was not done. Where matching
+   another port would mean answering against the host, the host wins (`CLAUDE.md`, It answers as
+   its host does), and the difference is listed in the hub's `docs/differences.md`.
 
 ## 2. Issue, branch, commit, PR
 
-1. `gh issue create`: the defect or the goal, with the reproduction. The issue is the durable record
-   of _why_.
+1. The issue at the hub that the work starts from
+   (`gh issue view <n> -R ltr8-io/ltr8-unicode-identifier`): the defect or the goal, with the
+   reproduction. It is the durable record of _why_, and it exists before the work does. No issue
+   is opened in this repository; where the work has none at the hub, say so and wait for it.
 2. Branch off `main`.
-3. One commit (or the cadence the user set); message ends `Closes #N`, then the co-author line.
-4. `git push -u origin <branch>`, then `gh pr create --base main`.
+3. One commit (or the cadence the user set); message ends
+   `Refs ltr8-io/ltr8-unicode-identifier#N`, then the co-author line. Never a closing keyword
+   (`Closes`, `Fixes`, `Resolves`) against a hub issue, in the commit or in the pull request: it
+   would close the issue at the merge, and an issue that names ports is closed when its fix is
+   released in every port it names.
+4. `git push -u origin <branch>`, then `gh pr create --base main`. The pull request names the
+   issue as the commit does.
 
 ## 3. CI, verified against HEAD
 
@@ -82,8 +90,8 @@ Report the PR link and the conclusion for that SHA, with each Node of the matrix
 
 ## 4. On the user's word to merge
 
-`gh pr merge <n> --merge`: a merge commit, which keeps the branch visible in history. Then check the
-issue closed.
+`gh pr merge <n> --merge`: a merge commit, which keeps the branch visible in history. The hub issue
+stays open, the pull request linked from it: closing it is the hub's, at the release.
 
 A tag is no part of this: pushing `v<version>` starts a release (`CLAUDE.md`, Releasing), which is
 the owner's word for that version.

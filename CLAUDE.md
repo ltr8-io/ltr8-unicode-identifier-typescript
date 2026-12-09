@@ -9,24 +9,37 @@ depends on nothing.
 
 `README.md` is the account a consumer reads.
 
-This is the TypeScript port of `ltr8-unicode-identifier`, and the Java library
-[ltr8-unicode-identifier-java](https://github.com/ltr8-io/ltr8-unicode-identifier-java) is its
-counterpart: it answers the questions that library answers. Neither is the reference. Where the
-two differ is settled by the standards, UAX #31, UAX #15 and UTS #39, for the Unicode version
-asked.
+This repository is the TypeScript port of the ltr8-unicode-identifier project, one library in
+several languages, managed from its hub, `../ltr8-unicode-identifier`
+([ltr8-io/ltr8-unicode-identifier](https://github.com/ltr8-io/ltr8-unicode-identifier)). The Java
+library [ltr8-unicode-identifier-java](https://github.com/ltr8-io/ltr8-unicode-identifier-java) is
+another port, and answers the questions this one answers. The hub holds what every port shares:
 
-What the ports share is the repository
-[ltr8-unicode-identifier](https://github.com/ltr8-io/ltr8-unicode-identifier):
-
+- the issues, for every port: this repository takes none and keeps no list of outstanding work;
 - `ucd/` — the Unicode data files the tables here are generated from, which
   `scripts/fetch-references.sh` fetches at a pinned commit;
 - `conformance/` — the comparison of the ports' answers;
 - `docs/surface.md` — each question's name in each language;
-- `docs/differences.md` — the differences that are deliberate.
+- `docs/differences.md` — the differences that are deliberate;
+- `docs/releasing.md` — the rules every release keeps.
+
+Three rules are the project's:
+
+- **No port is the reference.** Where two ports differ is settled by the standards, UAX #31, UAX
+  #15 and UTS #39, for the Unicode version asked, and never by what another port answers.
+- **A change starts from an issue at the hub**, which a commit and a pull request name as
+  `Refs ltr8-io/ltr8-unicode-identifier#N` and never close: an issue that names ports is closed at
+  the hub, when its fix is released in every port it names. No issue is opened here, and no pull
+  request is taken from outside the project (`CONTRIBUTING.md`): a change is made in every port at
+  once.
+- **The version is the project's.** `X.Y.Z` means the same answers in every port on hosts of one
+  Unicode version, but for the differences `docs/differences.md` lists, and a release is cut in
+  every port together. A prerelease is this port's own, `1.0.2-rc.0`, and claims no alignment.
 
 The library was developed as `src/unicode/` of the TSON TypeScript implementation. A commit
 imported from there carries an `Imported-from:` trailer naming the original, and its message speaks
-of that repository's layout: `unicode/` is `src/` here, and `test/unicode/` is `test/`.
+of that repository's layout: `unicode/` is `src/` here, and `test/unicode/` is `test/`. A bare `#N`
+in a commit message is this repository's own issue or pull request; a hub issue is named in full.
 
 ## It answers as its host does
 
@@ -101,17 +114,22 @@ at hand, never a `dist/` left from an earlier build.
 
 ## Shipping a change
 
-Code work follows the `/shipit` skill (`.claude/skills/shipit`): issue, branch off `main`, PR, CI
-green for the head commit, and a merge commit on the owner's word. Two stops hold on every change:
-before each commit, and at the open PR. A merge is never unprompted, and the word to merge one PR is
-not the word for the next. A small change to prose alone commits to `main` when the owner says to
-commit.
+Code work follows the `/shipit` skill (`.claude/skills/shipit`): the hub issue, branch off `main`,
+PR, CI green for the head commit, and a merge commit on the owner's word. Two stops hold on every
+change: before each commit, and at the open PR. A merge is never unprompted, and the word to merge
+one PR is not the word for the next. A small change to prose alone needs no issue, and commits to
+`main` when the owner says to commit.
 
 ## Releasing
 
 A release goes to npm, and once published a version is permanent: no step here is taken without the
 owner's word for that version. No npm token is stored anywhere. `.github/workflows/release.yml`
 stages a version and nothing more, and staging publishes nothing.
+
+The version released is the project's: every port releases it, each by its own steps and on the
+owner's word for that version of that port, under the rules of the hub's `docs/releasing.md`. The
+first version this port releases is 1.0.1, the project version it joins at: there is no 1.0.0 of
+it.
 
 1. A change sets the version to the release, in `package.json` and `package-lock.json` alike
    (`npm version <version> --no-git-tag-version`), and its commit on `main` is tagged `v<version>`.
