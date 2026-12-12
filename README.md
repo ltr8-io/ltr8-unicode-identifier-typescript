@@ -65,7 +65,13 @@ Each is generated from the Unicode data files, byte for byte as unicode.org serv
 
 ## Requirements
 
-- Node 24 or later, or a current browser. The library uses no Node built-in and no DOM API.
+- Node 24 or later, or a browser whose JavaScript engine carries Unicode 16.0 or later, the oldest
+  version carried: Chrome or Edge 143, Firefox 134, or Safari on macOS 15.4 or iOS 18.4, Safari
+  taking its character data from the system rather than from its own version. The library uses no
+  Node built-in and no DOM API.
+- A host older than Unicode 16.0 is not supported. The library still answers there, from 16.0's
+  tables and the host's older properties, and a report names the data `Unicode before 16.0`, but
+  what it answers there is not promised.
 - No dependencies.
 - ESM and CommonJS builds, with type declarations for each.
 
