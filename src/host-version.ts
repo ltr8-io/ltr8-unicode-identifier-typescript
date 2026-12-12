@@ -22,7 +22,8 @@ export interface DetectedUnicodeVersion {
 /**
  * Which carried version character data is, the data being a function that says whether it
  * assigns a code point: the newest version all of whose newly assigned code points it assigns.
- * No one code point proves a version, since a host may carry a character of a later one.
+ * No one code point proves a version, since a host may carry a character of a later one. No
+ * version is carried before the oldest, so the oldest is told by every code point it assigns.
  *
  * Data newer than every carried version is answered as the newest carried, there being no table
  * that tells the two apart.
@@ -54,8 +55,9 @@ let host: DetectedUnicodeVersion | undefined;
 /**
  * The version of the host's character data, as {@link detectUnicodeVersion} finds it from the
  * host's General_Category. The host states no version a program can read on every platform, so
- * the first call asks it about each carried version's newly assigned code points, which costs a
- * few milliseconds once.
+ * the first call asks it about each carried version's newly assigned code points, from the newest
+ * version back. That costs a few milliseconds once, and some ten times as long on a host of the
+ * oldest version, which is asked about every code point that version assigns.
  */
 export function hostUnicodeVersion(): DetectedUnicodeVersion {
   if (host === undefined) {
@@ -66,7 +68,7 @@ export function hostUnicodeVersion(): DetectedUnicodeVersion {
 }
 
 /**
- * How a report names the character data that judged: `Unicode 17.0`, and `Unicode before 16.0`
+ * How a report names the character data that judged: `Unicode 17.0`, and `Unicode before 15.0`
  * for a host older than every version carried. A property of the host is judged by the host's
  * own version whatever version's tables a caller forced, so a report of one names this.
  */

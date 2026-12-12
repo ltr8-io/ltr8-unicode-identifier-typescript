@@ -174,12 +174,20 @@ const RECOMMENDED: readonly ScriptId[] = [
 
 /**
  * UAX #31 Table 5 as it stands for `version`. Revision 43, for Unicode 17.0, moves Bopomofo to
- * Table 7, Limited Use Scripts. The move changes no level's answer, since §5.1 augments Bopomofo
- * with Hanb, which Highly Restrictive admits beside Latin, but the table is the version's all
- * the same.
+ * Table 7, Limited Use Scripts; Revisions 37, 39 and 41, for 15.0, 15.1 and 16.0, have it in
+ * Table 5. The move changes no level's answer, since §5.1 augments Bopomofo with Hanb, which
+ * Highly Restrictive admits beside Latin, but the table is the version's all the same.
  */
 export function recommendedScripts(version: UnicodeVersion): readonly ScriptId[] {
-  return version === '16.0' ? [...RECOMMENDED, SCRIPT_BOPOMOFO] : RECOMMENDED;
+  switch (version) {
+    case '15.0':
+    case '15.1':
+    case '16.0':
+      return [...RECOMMENDED, SCRIPT_BOPOMOFO];
+    case '17.0':
+    case '18.0':
+      return RECOMMENDED;
+  }
 }
 
 /**
@@ -187,7 +195,15 @@ export function recommendedScripts(version: UnicodeVersion): readonly ScriptId[]
  * 18.0, adds it; the revisions for 17.0 and earlier have Hanb, Jpan and Kore alone.
  */
 function hasHntl(version: UnicodeVersion): boolean {
-  return version === '18.0';
+  switch (version) {
+    case '15.0':
+    case '15.1':
+    case '16.0':
+    case '17.0':
+      return false;
+    case '18.0':
+      return true;
+  }
 }
 
 /** Every script: the augmented set of a character that is Common or Inherited. */

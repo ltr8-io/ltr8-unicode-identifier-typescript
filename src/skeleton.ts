@@ -1,4 +1,5 @@
 import { isDefaultIgnorable } from './properties.js';
+import type { UnicodeVersion } from './version-tables.js';
 
 /**
  * UTS #39 §4's `skeleton()` and the scope of names it is applied over: two names are confusable
@@ -9,27 +10,49 @@ import { isDefaultIgnorable } from './properties.js';
  * refuses no mixed-script name an author wrote on its own. It fires only when two names in one
  * scope collide.
  *
- * The confusables map a skeleton reads is a Unicode version's, so each function here takes it: a
- * caller reaches them through a `Unicode` of `version.ts`, which holds the map of its version.
+ * The confusables map a skeleton reads and the steps it takes are a Unicode version's, so each
+ * function here takes them: a caller reaches them through a `Unicode` of `version.ts`, which holds
+ * those of its version.
  */
 
 /**
- * `skeleton(text)` per UTS #39 §4 under `mapping`: NFD, the default ignorable code points
- * removed, each code point left replaced by its mapping, NFD again. The removal comes before the
- * mapping, as UTS #39 orders the steps, so an ignorable character the map names is removed. The
- * value means nothing in itself and is not for display.
- *
- * UTS #39 has the removal from Unicode 15.1, so every version carried has it: a soft hyphen or a
- * joiner in a name makes no difference to its skeleton.
+ * Whether §4 removes the default ignorable code points from a skeleton. UTS #39 Revision 28, for
+ * Unicode 15.1, adds the step between the first NFD and the mapping; Revision 26, for 15.0, has
+ * NFD, the mapping and NFD alone.
  */
-export function skeletonBy(mapping: ReadonlyMap<number, string>, text: string): string {
+export function skeletonRemovesIgnorables(version: UnicodeVersion): boolean {
+  switch (version) {
+    case '15.0':
+      return false;
+    case '15.1':
+    case '16.0':
+    case '17.0':
+    case '18.0':
+      return true;
+  }
+}
+
+/**
+ * `skeleton(text)` per UTS #39 §4 under `mapping`: NFD, the default ignorable code points
+ * removed where `removesIgnorables`, each code point left replaced by its mapping, NFD again. The
+ * removal comes before the mapping, as UTS #39 orders the steps, so an ignorable character the map
+ * names is removed. The value means nothing in itself and is not for display.
+ *
+ * With the removal a soft hyphen or a joiner in a name makes no difference to its skeleton.
+ * Without it each stays, as itself or as the map has it.
+ */
+export function skeletonBy(
+  mapping: ReadonlyMap<number, string>,
+  removesIgnorables: boolean,
+  text: string,
+): string {
   const decomposed = text.normalize('NFD');
   let mapped = '';
   for (const character of decomposed) {
     // Iterating a string yields whole code points, so `codePointAt(0)` is always defined; the
     // fallback keeps this total rather than asserting.
     const codePoint = character.codePointAt(0) ?? 0;
-    if (isDefaultIgnorable(codePoint)) continue;
+    if (removesIgnorables && isDefaultIgnorable(codePoint)) continue;
     mapped += mapping.get(codePoint) ?? character;
   }
   return mapped.normalize('NFD');

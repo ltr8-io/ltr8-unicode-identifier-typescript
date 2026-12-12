@@ -9,7 +9,10 @@ import { hostProperty } from './host.js';
  * U+2060, U+FEFF and the non-whitespace controls would reach a name.
  *
  * Which characters a property holds is the host's Unicode version's to say: a character a later
- * version assigns is in no property of a host that does not carry it.
+ * version assigns is in no property of a host that does not carry it. Four characters of the
+ * Continue properties are older than their membership: U+200C, U+200D, U+30FB and U+FF65 join them
+ * at Unicode 15.1, and a host of 15.0 has none of them there. UAX #31 Revision 37, for 15.0, says
+ * of the joiners that they "are not in XID_Continue".
  */
 
 const ASCII_LIMIT = 0x80;

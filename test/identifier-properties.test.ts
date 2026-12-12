@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { isNfc, isXidContinue, isXidStart } from '../src/index.js';
+import {
+  hostUnicodeVersion,
+  isIdContinue,
+  isNfc,
+  isXidContinue,
+  isXidStart,
+} from '../src/index.js';
 import { isNd } from '../src/xid.js';
 
 const MAX_CODE_POINT = 0x10ffff;
@@ -73,10 +79,15 @@ describe("the identifier properties, over the host's character data", () => {
     }
   });
 
-  it('has ZWNJ and ZWJ in XID_Continue, which is why a profile judges a joiner by its context', () => {
+  it('has ZWNJ and ZWJ in XID_Continue from Unicode 15.1, so a profile judges a joiner by context', () => {
     // The property admits both anywhere; UTS #39 §3.1.1.1 says where each has a shaping effect.
-    expect(isXidContinue(0x200c)).toBe(true);
-    expect(isXidContinue(0x200d)).toBe(true);
+    // U+30FB and U+FF65, the katakana middle dots, join the property in the same version. The
+    // answer is the host's, so a host of 15.0 has none of the four.
+    const from15_1 = hostUnicodeVersion().version !== '15.0';
+    for (const codePoint of [0x200c, 0x200d, 0x30fb, 0xff65]) {
+      expect(isXidContinue(codePoint), codePoint.toString(16)).toBe(from15_1);
+      expect(isIdContinue(codePoint), codePoint.toString(16)).toBe(from15_1);
+    }
   });
 
   it('accepts underscore as a continue but not a start', () => {

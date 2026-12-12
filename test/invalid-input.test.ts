@@ -177,11 +177,11 @@ describe('an argument that is none of the values its parameter has', () => {
   // a value misspelled is refused, and never read as some other value.
 
   it('is a RangeError where it names a version', () => {
-    for (const version of ['15.0', '16', 'latest', '', undefined, null, 16]) {
+    for (const version of ['14.0', '16', 'latest', '', undefined, null, 16]) {
       expect(() => unicodeOf(version as never), String(version)).toThrow(RangeError);
     }
-    expect(() => unicodeOf('15.0' as never)).toThrow("'15.0'");
-    expect(() => unicodeOf('15.0' as never)).toThrow('[16.0, 17.0, 18.0]');
+    expect(() => unicodeOf('14.0' as never)).toThrow("'14.0'");
+    expect(() => unicodeOf('14.0' as never)).toThrow('[15.0, 15.1, 16.0, 17.0, 18.0]');
   });
 
   it('is a RangeError where it names a form', () => {
@@ -301,7 +301,7 @@ describe('a Unicode version', () => {
     for (const text of ['16', '16.0.0', '14.0', '19.0', 'V16_0', '']) {
       expect(() => unicodeVersionOf(text)).toThrow(RangeError);
       expect(() => unicodeVersionOf(text)).toThrow(`'${text}'`);
-      expect(() => unicodeVersionOf(text)).toThrow('[16.0, 17.0, 18.0]');
+      expect(() => unicodeVersionOf(text)).toThrow('[15.0, 15.1, 16.0, 17.0, 18.0]');
     }
   });
 

@@ -23,8 +23,8 @@ is [ltr8-io/ltr8-unicode-identifier](https://github.com/ltr8-io/ltr8-unicode-ide
 port answers the same questions, and no port is the reference: the standards are. The project's
 documentation is published at https://ltr8.io.
 
-It differs from the [Java port](https://github.com/ltr8-io/ltr8-unicode-identifier-java) in one
-deliberate way, which the next section states.
+It differs from the [Java port](https://github.com/ltr8-io/ltr8-unicode-identifier-java) on purpose
+in answering a property always as its host does, which the next section states.
 
 ## It answers as its host does, and says so
 
@@ -52,8 +52,8 @@ knows to change the host.
 A table is carried only for what no host answers:
 
 - **`Identifier_Status` and the confusables map**, UTS #39's two data files, once for each of
-  Unicode 16.0, 17.0 and 18.0. They change between versions for characters that already existed,
-  so each version has its own.
+  Unicode 15.0, 15.1, 16.0, 17.0 and 18.0. They change between versions for characters that already
+  existed, so each version has its own.
 - **`Joining_Type`, `Canonical_Combining_Class` and `Indic_Syllabic_Category`**, which the rule for
   a joiner's context reads, at Unicode 18.0. A later version states them for the characters it adds
   and leaves the ones it had, so one table answers every host.
@@ -65,12 +65,14 @@ Each is generated from the Unicode data files, byte for byte as unicode.org serv
 
 ## Requirements
 
-- Node 24 or later, or a browser whose JavaScript engine carries Unicode 16.0 or later, the oldest
-  version carried: Chrome or Edge 143, Firefox 134, or Safari on macOS 15.4 or iOS 18.4, Safari
-  taking its character data from the system rather than from its own version. The library uses no
-  Node built-in and no DOM API.
-- A host older than Unicode 16.0 is not supported. The library still answers there, from 16.0's
-  tables and the host's older properties, and a report names the data `Unicode before 16.0`, but
+- Node 24 or later, or a browser whose JavaScript engine carries Unicode 15.0 or later, the oldest
+  version carried: Chrome or Edge 110, Firefox 110, or Safari 17 on macOS 14 or iOS 17. Safari
+  answers the property escapes from data of its own and normalizes by the system's, so both must
+  be of 15.0. The library uses no Node built-in and no DOM API.
+- The tests run on Node. The browsers named are the first whose engine's source carries Unicode
+  15.0, and the library has not been run in them.
+- A host older than Unicode 15.0 is not supported. The library still answers there, from 15.0's
+  tables and the host's older properties, and a report names the data `Unicode before 15.0`, but
   what it answers there is not promised.
 - No dependencies.
 - ESM and CommonJS builds, with type declarations for each.
@@ -161,10 +163,15 @@ the form and the joiner contexts of the name found.
 `profileAdmits` their union and `profileAdds` whether a code point is one of the profile's own
 additions. `isXidStart`, `isXidContinue`, `isIdStart` and `isIdContinue` are the bare properties.
 
-Every profile applies UTS #39 §3.1.1.1's rule for a joiner: ZWNJ and ZWJ are `XID_Continue`, so a
-bare profile would admit them anywhere, and they are invisible. `joinerPermitted(text, index)` is
-that rule for the `ZWNJ` or `ZWJ` at an index: admitted where it shapes the text, as between two
-joining Arabic letters or after an Indic virama, and refused inside `ad<ZWNJ>min`.
+Every profile applies UTS #39 §3.1.1.1's rule for a joiner: ZWNJ and ZWJ are `XID_Continue` from
+Unicode 15.1, so a bare profile would admit them anywhere, and they are invisible.
+`joinerPermitted(text, index)` is that rule for the `ZWNJ` or `ZWJ` at an index: admitted where it
+shapes the text, as between two joining Arabic letters or after an Indic virama, and refused inside
+`ad<ZWNJ>min`.
+
+On a host of Unicode 15.0 no profile admits a joiner. UAX #31 for that version says the two "are not
+in XID_Continue", so a name that holds one is refused as `NOT_IDENTIFIER_CHARACTER`, the message
+naming the version that judged, and a profile may not add one, as it may add no invisible character.
 
 ### Is this character space, or invisible?
 
@@ -217,8 +224,9 @@ keys.add('I0g'); // { first: 'l0g', second: 'I0g' }
 ```
 
 A skeleton folds no case, so `PayPal` and `paypal` are not confusable: fold names compared without
-regard to case first, with `NFKC_CASEFOLD`. A skeleton leaves out the characters that render as
-nothing, so a soft hyphen or a joiner inside a name does not tell it from the name without one.
+regard to case first, with `NFKC_CASEFOLD`. From Unicode 15.1 a skeleton leaves out the characters
+that render as nothing, so a soft hyphen or a joiner inside a name does not tell it from the name
+without one. At 15.0 UTS #39 has no such step, and each stays in the skeleton.
 
 ### Should this character be in a name at all?
 
@@ -261,8 +269,11 @@ profile)` and `restrictionLevel(text, profile)` judge the level entire: at every
 | `unicodeLatest()`    | The newest version carried                               |
 
 `unicodeVersionOf('17.0')` reads a version as text. A forced version changes UTS #39's two tables
-and the rules of UTS #39 that changed with the version, and no property the host answers, so it
-answers as that version does only for text whose every character both it and the host assign.
+and the rules of UTS #39 that changed with the version, and no property the host answers. So it
+answers as that version does only for text whose every character both it and the host assign and
+give the same properties. `Script_Extensions` is the one that tells: Unicode 16.0 gave many
+combining marks the scripts they are used with, so Hebrew with U+0301 is of a single script on a
+host of 15.1 and not on one of 16.0, whatever version is forced.
 
 `hostUnicodeVersion()` is the carried version the host's data is, found by asking the host about
 the code points each version newly assigns, and `describeHostUnicode()` how a report names it:
@@ -311,7 +322,8 @@ That is the whole of it. The tables, their encoding and the resolution of script
   each version. So `unicodeOf` forces UTS #39's two tables and its rules, and the Java's forced
   version the scripts a character is used with as well. The identifier properties,
   General_Category, Script and the normalization forms are the platform's in both.
-- Versions 16.0, 17.0 and 18.0 are carried, where the Java also carries 15.0 and 15.1.
+- On a host of Unicode 15.0 ZWNJ and ZWJ are in no identifier property, as Unicode 15.0 has it,
+  where the Java answers that they are `XID_Continue` and `ID_Continue` on every JDK.
 - A profile is declared by a record where the Java has a builder, and what the Java's profile and
   `Unicode` answer as methods are functions taking the profile, or members of a `Unicode`.
 - An absent answer is `undefined` where the Java's is `Optional.empty`, and a violation with no

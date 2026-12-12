@@ -28,8 +28,8 @@ function dataOf(version: UnicodeVersion | 'older'): (codePoint: number) => boole
 }
 
 describe('the versions carried', () => {
-  it('are 16.0, 17.0 and 18.0, oldest first', () => {
-    expect(UNICODE_VERSIONS).toEqual(['16.0', '17.0', '18.0']);
+  it('are 15.0, 15.1, 16.0, 17.0 and 18.0, oldest first', () => {
+    expect(UNICODE_VERSIONS).toEqual(['15.0', '15.1', '16.0', '17.0', '18.0']);
   });
 
   it('gives one object a version, which states it', () => {
@@ -56,6 +56,12 @@ describe('Identifier_Status by version (UTS #39 §3.1)', () => {
       expect(isIdentifierAllowed(-1), version).toBe(false);
       expect(isIdentifierAllowed(0x110000), version).toBe(false);
     }
+  });
+
+  it('allows U+2EBF0, a Han character new in 15.1, from 15.1', () => {
+    expect(unicodeOf('15.0').isIdentifierAllowed(0x2ebf0)).toBe(false);
+    expect(unicodeOf('15.1').isIdentifierAllowed(0x2ebf0)).toBe(true);
+    expect(unicodeOf('16.0').isIdentifierAllowed(0x2ebf0)).toBe(true);
   });
 
   it('restricts U+0114 from 17.0', () => {
@@ -87,6 +93,12 @@ describe('the confusables map by version (UTS #39 §4)', () => {
     }
   });
 
+  it('gains a mapping for U+019B at 16.0', () => {
+    expect(unicodeOf('15.0').skeleton('\u019b')).toBe('\u019b');
+    expect(unicodeOf('15.1').skeleton('\u019b')).toBe('\u019b');
+    expect(unicodeOf('16.0').skeleton('\u019b')).toBe('\u03bb\u0338');
+  });
+
   it('gains a mapping for U+0945 at 17.0', () => {
     expect(unicodeOf('16.0').skeleton('\u0945')).toBe('\u0945');
     expect(unicodeOf('17.0').skeleton('\u0945')).toBe('\u0306');
@@ -111,15 +123,17 @@ describe('the confusables map by version (UTS #39 §4)', () => {
     const count = (version: UnicodeVersion): number => {
       const { skeleton } = unicodeOf(version);
       let mapped = 0;
-      for (const cp of [0x430, 0x945, 0x192, 0x64b, 0x30b, 0x7a6]) {
+      for (const cp of [0x430, 0x19b, 0x945, 0x192, 0x64b, 0x30b, 0x7a6]) {
         const text = String.fromCodePoint(cp).normalize('NFD');
         if (skeleton(text) !== text) mapped++;
       }
       return mapped;
     };
-    expect(count('16.0')).toBe(3); // U+0430, U+0192, U+064B
-    expect(count('17.0')).toBe(4); // and U+0945
-    expect(count('18.0')).toBe(6); // and U+030B, U+07A6
+    expect(count('15.0')).toBe(3); // U+0430, U+0192, U+064B
+    expect(count('15.1')).toBe(3);
+    expect(count('16.0')).toBe(4); // and U+019B
+    expect(count('17.0')).toBe(5); // and U+0945
+    expect(count('18.0')).toBe(7); // and U+030B, U+07A6
   });
 });
 
@@ -164,15 +178,27 @@ describe('the version of character data, told by what each version newly assigns
   });
 
   it('is the oldest carried, and marked as not carried, for data older than every version', () => {
-    expect(detectUnicodeVersion(dataOf('older'))).toEqual({ version: '16.0', carried: false });
+    expect(detectUnicodeVersion(dataOf('older'))).toEqual({ version: '15.0', carried: false });
+    // Data that lacks one character 15.0 adds, U+11F00 KAWI SIGN CANDRABINDU, is not yet 15.0.
+    const data = dataOf('15.0');
+    expect(data(0x11f00)).toBe(true);
+    expect(detectUnicodeVersion((cp) => cp !== 0x11f00 && data(cp))).toEqual({
+      version: '15.0',
+      carried: false,
+    });
   });
 
-  it('is not moved by one character of a later version', () => {
-    const data = dataOf('16.0');
-    const later = newlyAssignedRanges('17.0')[0] ?? 0;
+  it.each([
+    ['15.0', '15.1'],
+    ['15.1', '16.0'],
+    ['16.0', '17.0'],
+    ['17.0', '18.0'],
+  ] as const)('is not moved from %s by one character of %s', (version, next) => {
+    const data = dataOf(version);
+    const later = newlyAssignedRanges(next)[0] ?? 0;
     expect(data(later)).toBe(false);
     expect(detectUnicodeVersion((cp) => cp === later || data(cp))).toEqual({
-      version: '16.0',
+      version,
       carried: true,
     });
   });

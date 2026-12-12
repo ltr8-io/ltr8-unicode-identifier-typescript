@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { identifierProfile, identifierViolation } from '../src/identifier-profile.js';
 import type { ConfusableCollision } from '../src/skeleton.js';
+import { joinerPermitted } from '../src/joining-controls.js';
 import { UNICODE_VERSIONS, unicodeOf } from '../src/version.js';
 
 // Skeleton distinctness over one scope, and the skeleton's removal of what renders as nothing.
@@ -121,8 +121,11 @@ describe('two strings', () => {
   });
 });
 
+/** The versions whose skeleton removes the default ignorable code points: UTS #39 Revision 28 on. */
+const REMOVING = UNICODE_VERSIONS.filter((version) => version !== '15.0');
+
 describe('a skeleton and what renders as nothing', () => {
-  it.each(UNICODE_VERSIONS)('leaves out a default ignorable character, %s', (version) => {
+  it.each(REMOVING)('leaves out a default ignorable character, %s', (version) => {
     // A soft hyphen, a combining grapheme joiner, a joiner and two variation selectors. UTS #39
     // removes the default ignorable code points from a skeleton from Unicode 15.1, so a name
     // holding one is confusable with the name without it.
@@ -138,16 +141,29 @@ describe('a skeleton and what renders as nothing', () => {
     expect(unicode.skeleton('')).toBe('');
   });
 
-  it('makes a joiner a profile admits confusable with the name without it', () => {
+  it('keeps a default ignorable character at 15.0, or what the table maps it to', () => {
+    // UTS #39 Revision 26, for 15.0, has three steps: NFD, the mapping, and NFD.
+    const unicode = unicodeOf('15.0');
+    for (const ignorable of [0xad, 0x34f, 0x200c, 0xfe00, 0xe0100]) {
+      const withIt = `pay${cp(ignorable)}pal`;
+      expect(unicode.skeleton(withIt)).toBe(withIt);
+      expect(unicode.confusable(withIt, 'paypal')).toBe(false);
+      expect(unicode.firstCollision(['paypal', withIt])).toBeUndefined();
+    }
+    // confusables.txt maps U+3164 HANGUL FILLER to U+1160.
+    expect(unicode.skeleton(`a${cp(0x3164)}`)).toBe(`a${cp(0x1160)}`);
+  });
+
+  it('makes a joiner UTS #39 permits confusable with the name without it', () => {
     // A Persian word with the ZWNJ its spelling needs, and the same letters without it: one
     // name to a reader, and one skeleton.
     const withIt = cp(0x645, 0x6cc, 0x200c, 0x62e, 0x648, 0x627, 0x647, 0x645);
     const without = cp(0x645, 0x6cc, 0x62e, 0x648, 0x627, 0x647, 0x645);
-    expect(identifierViolation(identifierProfile(), withIt)).toBeUndefined();
+    expect(joinerPermitted(withIt, 2)).toBe(true);
     expect(UNICODE.confusable(withIt, without)).toBe(true);
   });
 
-  it.each(UNICODE_VERSIONS)('removes an ignorable character the table maps, %s', (version) => {
+  it.each(REMOVING)('removes an ignorable character the table maps, %s', (version) => {
     // U+3164 HANGUL FILLER is default ignorable and confusables.txt maps it to U+1160: the
     // removal comes before the mapping, so it leaves nothing.
     expect(unicodeOf(version).skeleton(`a${cp(0x3164)}`)).toBe('a');
