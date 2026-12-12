@@ -15,6 +15,7 @@ import {
   type IdentifierProfileDeclaration,
   type Violation,
 } from '../src/identifier-profile.js';
+import { hostUnicodeVersion } from '../src/host-version.js';
 import type { Normalization } from '../src/normalization.js';
 import { isIdContinue, isIdStart, isXidContinue, isXidStart } from '../src/xid.js';
 
@@ -29,6 +30,14 @@ function cp(...points: number[]): string {
 }
 
 const ZWNJ = 0x200c;
+
+/**
+ * Whether the host has ZWNJ and ZWJ in `XID_Continue` and `ID_Continue`: from Unicode 15.1. At
+ * 15.0 UAX #31 Revision 37 says they "are not in XID_Continue", so a profile refuses one before
+ * its context is asked about.
+ */
+const JOINERS_CONTINUE = hostUnicodeVersion().version !== '15.0';
+const JOINER_REFUSAL = JOINERS_CONTINUE ? 'JOINER_OUT_OF_CONTEXT' : 'NOT_IDENTIFIER_CHARACTER';
 
 /** `XID_Start`, `XID_Continue` and `-`, NFC: a dash that continues, rather than joins. */
 const DASH_CONTINUES = identifierProfile({ continueAdd: '-' });
@@ -243,7 +252,21 @@ describe('what a profile admits', () => {
 
   it('holds the joiner rule under every profile', () => {
     const zwnj = `ab${cp(ZWNJ)}c`;
-    expect(refuses(profile('ID', 'ID', '', '', '', '', 'NONE'), zwnj)).toContain('§3.1.1.1');
+    const refused = refusal(profile('ID', 'ID', '', '', '', '', 'NONE'), zwnj);
+    expect(refused.rule).toBe(JOINER_REFUSAL);
+    if (JOINERS_CONTINUE) expect(refused.message).toContain('§3.1.1.1');
+  });
+
+  it('admits a joiner in a permitted context where the host has it in XID_Continue', () => {
+    // Two dual-joining Arabic letters, whose connection ZWNJ breaks.
+    const word = cp(0x628, ZWNJ, 0x628);
+    const found = identifierViolation(identifierProfile(), word);
+    if (JOINERS_CONTINUE) {
+      expect(found).toBeUndefined();
+    } else {
+      expect(found?.rule).toBe('NOT_IDENTIFIER_CHARACTER');
+      expect(found?.message).toContain('(judged by Unicode ');
+    }
   });
 
   it('admits U+2E2F under no base: it is Pattern_Syntax and in no identifier property', () => {
@@ -274,7 +297,7 @@ describe('what a profile admits', () => {
         continueOnly++;
       }
     }
-    // The characters whose NFKC form is not an identifier, as many at Unicode 16.0 as at 18.0.
+    // The characters whose NFKC form is not an identifier, as many at Unicode 15.0 as at 18.0.
     expect(startOnly).toBe(23);
     expect(continueOnly).toBe(19);
   });
@@ -292,11 +315,7 @@ describe('a violation', () => {
       undefined,
     ]);
     expect(where(refusal(DASH_CONTINUES, '2d'))).toEqual(['NOT_START_CHARACTER', 0, 0x32]);
-    expect(where(refusal(DASH_CONTINUES, `ab${cp(ZWNJ)}c`))).toEqual([
-      'JOINER_OUT_OF_CONTEXT',
-      2,
-      ZWNJ,
-    ]);
+    expect(where(refusal(DASH_CONTINUES, `ab${cp(ZWNJ)}c`))).toEqual([JOINER_REFUSAL, 2, ZWNJ]);
     expect(where(refusal(kebab, 'a--b'))).toEqual(['MEDIAL_AFTER_MEDIAL', 2, dash]);
     expect(where(refusal(js, 'a-b'))).toEqual(['NOT_IDENTIFIER_CHARACTER', 1, dash]);
     expect(where(refusal(kebab, 'a-'))).toEqual(['MEDIAL_AT_END', 1, dash]);

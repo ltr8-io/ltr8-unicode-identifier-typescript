@@ -18,7 +18,9 @@
  * can answer none of these, and a table per version cannot come from the one version a host holds.
  *
  * The newly assigned code points are what tells the versions apart at run time: a host is the
- * newest version all of whose newly assigned code points it assigns.
+ * newest version all of whose newly assigned code points it assigns. The oldest version's are
+ * every code point it assigns, so a host older than it is told apart with no data file of a
+ * version that is not carried.
  *
  * The joining properties are one table and not one per version: a later version states them for
  * the characters it adds and leaves the ones it had, so the newest table answers every host.
@@ -41,10 +43,7 @@ import prettier from 'prettier';
 const MAX_CODE_POINT = 0x10ffff;
 
 /** The versions carried, oldest first. */
-const VERSIONS = ['16.0', '17.0', '18.0'];
-
-/** The version before the oldest carried, which says what the oldest newly assigns. */
-const BEFORE_OLDEST = '15.1';
+const VERSIONS = ['15.0', '15.1', '16.0', '17.0', '18.0'];
 
 const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const OUTPUT_PATH = join(REPO_ROOT, 'src/version-tables.ts');
@@ -267,7 +266,8 @@ function build() {
   const set = {};
   let base = '';
 
-  let assignedBefore = assignedOf(BEFORE_OLDEST);
+  // Nothing is assigned before the oldest version, so it newly assigns all it assigns.
+  let assignedBefore = new Uint8Array(MAX_CODE_POINT + 1);
   /** @type {Map<number, number[]> | undefined} */
   let confusablesBefore;
   const summary = [];
@@ -362,8 +362,9 @@ export function identifierAllowedRanges(version: UnicodeVersion): Uint32Array {
 }
 
 /**
- * The code points \`version\` assigns that the version before it does not, as the first and last
- * code point of each range, in order. Decoded on each call.
+ * The code points \`version\` assigns that the version carried before it does not, as the first and
+ * last code point of each range, in order: for the oldest, every code point it assigns. Decoded on
+ * each call.
  */
 export function newlyAssignedRanges(version: UnicodeVersion): Uint32Array {
   return ranges(NEWLY_ASSIGNED[version]);

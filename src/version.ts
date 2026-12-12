@@ -17,6 +17,7 @@ import {
   confusableScopeBy,
   firstCollisionBy,
   skeletonBy,
+  skeletonRemovesIgnorables,
   type ConfusableCollision,
   type ConfusableScope,
 } from './skeleton.js';
@@ -39,7 +40,8 @@ export { UNICODE_VERSIONS, type UnicodeVersion };
  * caller has a reason to pin one; {@link unicodeOf} forces a version. A forced version changes
  * these tables and the rules of UTS #39 that changed with the version, and no property the host
  * answers, so it answers as that version does only for text whose every character both it and
- * the host assign.
+ * the host assign and give the same properties: the `Script_Extensions` a level is judged by
+ * change between versions for characters that already existed.
  *
  * There is one object per version, immutable. Its members are functions that hold it, so each
  * may be passed on its own.
@@ -60,14 +62,16 @@ export interface Unicode {
   /**
    * The skeleton of `text` (UTS #39 §4): `text` in NFD, its default ignorable code points
    * removed, each code point left replaced by its mapping in this version's `confusables.txt`,
-   * and NFD again. Two strings are confusable exactly when their skeletons are equal; the value
-   * itself means nothing and is not for display. It is a relation, so it says nothing about one
-   * string alone. It folds no case, `PayPal` and `paypal` having different skeletons: names
-   * compared without regard to case are folded first.
+   * and NFD again. The removal is the version's rule, as the mapping is its table: UTS #39 has it
+   * from Unicode 15.1, so a soft hyphen or a joiner in a name makes no difference to its skeleton
+   * from that version, and at 15.0 stays in it. Two strings are confusable exactly when their
+   * skeletons are equal; the value itself means nothing and is not for display. It is a relation,
+   * so it says nothing about one string alone. It folds no case, `PayPal` and `paypal` having
+   * different skeletons: names compared without regard to case are folded first.
    *
-   * UTS #39 names this operation `internalSkeleton`, and its `skeleton` first reorders the text
-   * as the Bidirectional Algorithm displays it, which this does not: it reads text in the order
-   * it is stored.
+   * From Unicode 16.0 UTS #39 names this operation `internalSkeleton`, and its `skeleton` first
+   * reorders the text as the Bidirectional Algorithm displays it, which this does not: it reads
+   * text in the order it is stored.
    */
   readonly skeleton: (text: string) => string;
 
@@ -165,8 +169,9 @@ function build(version: UnicodeVersion): Unicode {
   let resolution: ScriptResolution | undefined;
   const scripts = (): ScriptResolution => (resolution ??= scriptResolution(version));
 
+  const removesIgnorables = skeletonRemovesIgnorables(version);
   const skeleton = (text: string): string =>
-    skeletonBy((mappings ??= confusableMappings(version)), text);
+    skeletonBy((mappings ??= confusableMappings(version)), removesIgnorables, text);
 
   const isIdentifierAllowed = (codePoint: number): boolean =>
     inRanges((allowed ??= identifierAllowedRanges(version)), codePoint);
@@ -234,7 +239,7 @@ export function unicodeOf(version: UnicodeVersion): Unicode {
  * host, which change with a release of this library and not with the host.
  */
 export function unicodeLatest(): Unicode {
-  return unicodeOf(UNICODE_VERSIONS[UNICODE_VERSIONS.length - 1] ?? '16.0');
+  return unicodeOf(UNICODE_VERSIONS[UNICODE_VERSIONS.length - 1] ?? UNICODE_VERSIONS[0]);
 }
 
 /** The {@link Unicode} of the host's character data: `unicodeOf(hostUnicodeVersion().version)`. */

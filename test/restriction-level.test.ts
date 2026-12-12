@@ -119,11 +119,13 @@ describe('the resolved script set (UTS #39 §5.1)', () => {
   });
 
   it('makes Latin with Han one script from Unicode 18.0', () => {
-    // UTS #39 Revision 34, for 18.0, augments Latin and Han with Hntl; the revision for 17.0
-    // does not.
-    expect(unicodeOf('17.0').admits('SINGLE_SCRIPT', LATIN_HAN)).toBe(false);
+    // UTS #39 Revision 34, for 18.0, augments Latin and Han with Hntl; no revision before it
+    // does.
+    for (const version of ['15.0', '15.1', '16.0', '17.0'] as const) {
+      expect(unicodeOf(version).admits('SINGLE_SCRIPT', LATIN_HAN), version).toBe(false);
+      expect(unicodeOf(version).admits('HIGHLY_RESTRICTIVE', LATIN_HAN), version).toBe(true);
+    }
     expect(unicodeOf('18.0').admits('SINGLE_SCRIPT', LATIN_HAN)).toBe(true);
-    expect(unicodeOf('17.0').admits('HIGHLY_RESTRICTIVE', LATIN_HAN)).toBe(true);
   });
 
   it("judges Latin with Han at the host's version by that version", () => {
@@ -141,7 +143,7 @@ describe('the resolved script set (UTS #39 §5.1)', () => {
 describe('the Recommended scripts (UAX #31 Table 5)', () => {
   it.each(UNICODE_VERSIONS)('are the table of %s', (version) => {
     const recommended = recommendedScripts(version);
-    expect(recommended).toHaveLength(version === '16.0' ? 31 : 30);
+    expect(recommended).toHaveLength(['15.0', '15.1', '16.0'].includes(version) ? 31 : 30);
     expect(new Set(recommended).size).toBe(recommended.length);
     for (const script of ['Common', 'Inherited', 'Latin', 'Han', 'Tibetan']) {
       expect(recommended).toContain(script);
@@ -149,11 +151,15 @@ describe('the Recommended scripts (UAX #31 Table 5)', () => {
   });
 
   it('hold Bopomofo to 16.0, and Latin with it is Highly Restrictive in every version', () => {
-    // Bopomofo is Limited Use from 17.0 (UAX #31 Revision 43), and Latin with it is admitted at
-    // both: §5.1 augments Bopomofo with Hanb, so Latin with Hanb covers it already.
-    expect(recommendedScripts('16.0')).toContain('Bopomofo');
-    expect(recommendedScripts('17.0')).not.toContain('Bopomofo');
-    for (const unicode of [unicodeOf('16.0'), unicodeOf('17.0'), unicodeRuntime()]) {
+    // Bopomofo is Limited Use from 17.0 (UAX #31 Revision 43), and Latin with it is admitted
+    // before and after: §5.1 augments Bopomofo with Hanb, so Latin with Hanb covers it already.
+    for (const version of ['15.0', '15.1', '16.0'] as const) {
+      expect(recommendedScripts(version), version).toContain('Bopomofo');
+    }
+    for (const version of ['17.0', '18.0'] as const) {
+      expect(recommendedScripts(version), version).not.toContain('Bopomofo');
+    }
+    for (const unicode of EVERY) {
       expect(unicode.admits('SINGLE_SCRIPT', LATIN_BOPOMOFO)).toBe(false);
       expect(unicode.admits('HIGHLY_RESTRICTIVE', LATIN_BOPOMOFO)).toBe(true);
       expect(unicode.admits('MODERATELY_RESTRICTIVE', LATIN_BOPOMOFO)).toBe(true);

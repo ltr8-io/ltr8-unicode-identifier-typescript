@@ -16,10 +16,11 @@ jobs:
       # Each Node answers from its own Unicode data, so one failing says nothing of the others.
       fail-fast: false
       matrix:
-        # A Node major does not pin the character data: 24.3.0 carries Unicode 16.0, the oldest
-        # version this library carries tables for, and the newest 24 carries a later one. 26 is
-        # the newest released line and moves with each release. The library answers as its host
-        # does, so the tests must hold on each.
+        # A Node major does not pin the character data: 24.3.0 carries Unicode 16.0, and the newest
+        # 24 carries a later one. 26 is the newest released line and moves with each release. The
+        # library answers as its host does, so the tests must hold on each. No Node here carries
+        # 15.0 or 15.1, which the library carries tables for: the test runner does not start on
+        # those that do.
         node: ['24.3.0', '24', '26']
     steps:
       - uses: actions/checkout@v7
