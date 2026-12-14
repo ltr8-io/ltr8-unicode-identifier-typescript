@@ -1,11 +1,11 @@
 # @ltr8/unicode-identifier — Unicode identifiers
 
 A TypeScript library: UAX #31's identifier syntax as profiles a caller declares
-(`src/identifier-profile.ts`), UAX #15's normalization forms (`src/nfc.ts`,
-`src/normalization.ts`), and UTS #39's security mechanisms over the names a profile admits —
-identifier status and confusable skeletons (`src/version.ts`, `src/skeleton.ts`), the joiner
-contexts (`src/joining-controls.ts`) and the restriction levels (`src/restriction-level.ts`). It
-depends on nothing.
+(`src/identifier-profile.ts`) and a parser of one profile's identifiers
+(`src/identifier-parser.ts`), UAX #15's normalization forms (`src/nfc.ts`, `src/normalization.ts`),
+and UTS #39's security mechanisms over the names a profile admits — identifier status and confusable
+skeletons (`src/version.ts`, `src/skeleton.ts`), the joiner contexts (`src/joining-controls.ts`) and
+the restriction levels (`src/restriction-level.ts`). It depends on nothing.
 
 `README.md` is the account a consumer reads.
 
@@ -265,8 +265,9 @@ described there as a temporary placeholder for staged publishing, and no release
 
 - No runtime dependency. Node 24 or later and current browsers: no Node built-in and no DOM API in
   `src/`, which `tsconfig.json`'s empty `types` enforces.
-- Functions over plain data, and no class: a `Unicode`, a profile, a scope and a violation are
-  records. A wrong argument is a `RangeError`.
+- Functions over plain data: a `Unicode`, a profile, a scope, a parser and a violation are records.
+  The one use of a class is an error a caller catches, the two a parser's `parse` throws. A wrong
+  argument is a `RangeError`, and to a parser what is not of its type at all a `TypeError`.
 - **A comment says why, never what.** Present tense, current contract: no dates, no "used to", no
   "no longer". An edit deletes the comments it makes untrue.
 - `src/index.ts` is the whole surface, an explicit list, and the one place a comment says what:
@@ -282,9 +283,9 @@ described there as a temporary placeholder for staged publishing, and no release
 
 Each is easy to break silently; the test that holds it is named.
 
-- The runtime exports are exactly those `surface.test.ts` lists, a `Unicode` has exactly its
-  eleven members and a scope its three. The tables, their encoding (`src/encoded.ts`), the host's
-  property escapes and the resolution of scripts are not exported.
+- The runtime exports are exactly those `surface.test.ts` lists, a `Unicode` has exactly its eleven
+  members, a scope its three and a parser its five. The tables, their encoding (`src/encoded.ts`),
+  the host's property escapes and the resolution of scripts are not exported.
 - Every table is what its Unicode data file states, over every code point, and for the scripts
   over every name (`ucd-tables.test.ts`), and is what the generator writes
   (`npm run check:tables`).
@@ -295,7 +296,13 @@ Each is easy to break silently; the test that holds it is named.
   `identifierEnd` and `joinerPermitted` take one (`identifier-profile.test.ts`,
   `joining-controls.test.ts`).
 - `identifierViolation` never normalizes: text not in the profile's form is `NOT_NORMALIZED`
-  (`identifier-profile.test.ts`).
+  (`identifier-profile.test.ts`). A parser does, and is the only thing that does or that limits a
+  length.
+- A parser is what the hub's `docs/parser.md` says it is (`identifier-parser.test.ts`). It judges a
+  length first, in bytes of UTF-8, before it normalizes, since a host's `normalize` can take seconds
+  over a long text. Its ways in agree with each other and with `identifierViolation` of the
+  normalized text, and its value is in the form, which for `NFKC_CASEFOLD` can take the form twice.
+  A refusal's index is into the text, or into the value where there is one.
 - A skeleton is NFD, the default ignorable code points removed from Unicode 15.1, the mapping, and
   NFD again; a string is not confusable with itself, and a scope reports a pair and never a lone
   name (`skeleton.test.ts`, `confusable-scope.test.ts`).
@@ -309,8 +316,9 @@ Each is easy to break silently; the test that holds it is named.
 - A value of a closed set that is none of its members is a `RangeError`, and is never read as
   another: a version, a form, a base, a level, a script in a combination
   (`invalid-input.test.ts`).
-- What is kept and handed to every caller is frozen: the lists of versions and levels, a
-  `Unicode`, a scope, a profile and its sets, the scripts of a code point (`surface.test.ts`).
+- What is kept and handed to every caller is frozen: the lists of versions and levels, a `Unicode`,
+  a scope, a profile and its sets, a parser with its options and its refusals, the scripts of a code
+  point (`surface.test.ts`).
 - NFC and NFD need no table because Unicode's normalization stability policy freezes a
   character's canonical decomposition once encoded; text below U+0300 is NFC by construction,
   which the fast path of `nfc` and `isNfc` stands on (`normalization-forms.test.ts`).
@@ -329,6 +337,9 @@ Each is easy to break silently; the test that holds it is named.
   the methods of the Java's `IdentifierProfile` are functions taking the profile. The profile's
   members are named as the Java's accessors, `startBase` and `continueBase` among them; the
   declaration's `start` and `continue` are the words a format's own schema uses.
+- A parser reads a whole text and answers a refusal as a record (`parser.refusal(text)`), where the
+  Java also reads a range and calls an `IdentifierRefusal`, a function of the caller's. What is not
+  a string is refused by `tryParse` and `isValid`, and is a `TypeError` to `parse` and `refusal`.
 - An absent answer is `undefined` where the Java's is `Optional.empty`; a violation with no place
   has no `index` where the Java's is `-1`.
 - A script is its Unicode Character Database long name as a string, JavaScript having no

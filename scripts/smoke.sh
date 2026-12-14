@@ -23,6 +23,7 @@ test "$(ls node_modules | grep -cv '^\.')" = "1" || { echo "smoke: the archive i
 cat > check.mjs <<'EOF'
 import {
   UNICODE_VERSIONS,
+  identifierParser,
   identifierProfile,
   identifierViolation,
   normalize,
@@ -37,6 +38,7 @@ const refused = identifierViolation(names, '2nd_place');
 if (refused?.rule !== 'NOT_START_CHARACTER' || refused.index !== 0 || refused.codePoint !== 0x32) {
   throw new Error('ESM: wrong refusal');
 }
+if (identifierParser({ profile: names }).parse('Total') !== 'total') throw new Error('ESM: wrong value');
 if (normalize('NFKC_CASEFOLD', 'Total') !== 'total') throw new Error('ESM: wrong fold');
 if (!UNICODE_VERSIONS.includes(unicodeRuntime().version)) throw new Error('ESM: no host version');
 // Every carried version's tables decode: a Latin word and its Cyrillic look-alike collide.

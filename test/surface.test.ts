@@ -30,6 +30,10 @@ describe('the surface of the library', () => {
         'profileIncoherence',
         'profileMedial',
         'profileStart',
+        // A parser of identifiers.
+        'IdentifierConstraintError',
+        'IdentifierSyntaxError',
+        'identifierParser',
         // Restriction levels.
         'RESTRICTION_LEVELS',
         'restrictsCharacters',
@@ -87,10 +91,22 @@ describe('the surface of the library', () => {
     ]);
   });
 
+  it('gives a parser its five members', () => {
+    const parser = library.identifierParser({ profile: library.identifierProfile() });
+    expect(Object.keys(parser).sort()).toEqual([
+      'isValid',
+      'options',
+      'parse',
+      'refusal',
+      'tryParse',
+    ]);
+  });
+
   it('hands out nothing a caller can change', () => {
     // An answer kept is the one array or record every caller is handed.
     const unicode = library.unicodeRuntime();
     const profile = library.identifierProfile({ startAdd: '_$', medial: '-' });
+    const parser = library.identifierParser({ profile });
     const comma = unicode.scriptExtensions(0x3001);
     const shared: readonly unknown[] = [
       library.UNICODE_VERSIONS,
@@ -109,6 +125,9 @@ describe('the surface of the library', () => {
       profile.medial,
       profile.exclude,
       library.identifierProfile().startAdd,
+      parser,
+      parser.options,
+      parser.refusal(''),
     ];
     shared.forEach((each, index) => {
       expect(Object.isFrozen(each), String(index)).toBe(true);
@@ -122,9 +141,12 @@ describe('the surface of the library', () => {
     expect(unicode.admits('MODERATELY_RESTRICTIVE', 'abc\u6771')).toBe(true);
   });
 
-  it('throws nothing of its own: a wrong argument is a RangeError', () => {
+  it('throws a RangeError for a wrong argument', () => {
     expect(() => library.unicodeVersionOf('14.0')).toThrow(RangeError);
     expect(() => library.identifierProfile({ start: 'NONE' })).toThrow(RangeError);
     expect(() => library.joinerPermitted('ab', 5)).toThrow(RangeError);
+    expect(() =>
+      library.identifierParser({ profile: library.identifierProfile(), maxLength: 0 }),
+    ).toThrow(RangeError);
   });
 });

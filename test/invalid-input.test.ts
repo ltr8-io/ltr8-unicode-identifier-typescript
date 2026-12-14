@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { isFormatControl, isLetter } from '../src/general-category.js';
+import { identifierParser } from '../src/identifier-parser.js';
 import {
   identifierEnd,
   identifierProfile,
@@ -31,7 +32,8 @@ import { UNICODE_VERSIONS, unicodeLatest, unicodeOf, unicodeVersionOf } from '..
 import { isIdContinue, isIdStart, isXidContinue, isXidStart } from '../src/xid.js';
 
 // The one rule for input that is not what a function is for: input that is data never throws,
-// and where a rule cannot hold the answer is the refusing one; a caller's error throws at once.
+// but for a parser's `parse`, whose error is its refusal, and where a rule cannot hold the answer is
+// the refusing one; a caller's error throws at once.
 
 function cp(...points: number[]): string {
   return String.fromCodePoint(...points);
@@ -152,6 +154,14 @@ describe('empty text', () => {
     expect(violation?.rule).toBe('EMPTY');
     expect(violation?.index).toBeUndefined();
     expect(violation?.codePoint).toBeUndefined();
+  });
+
+  it('is refused by a parser at its start, where a Start character is wanted', () => {
+    const parser = identifierParser({ profile: PROFILE });
+    expect(parser.refusal('')).toEqual({ rule: 'EMPTY', index: 0 });
+    expect(parser.tryParse('')).toBeUndefined();
+    expect(parser.isValid('')).toBe(false);
+    expect(() => parser.parse('')).toThrow(SyntaxError);
   });
 });
 

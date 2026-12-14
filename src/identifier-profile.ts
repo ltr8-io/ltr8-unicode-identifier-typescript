@@ -333,15 +333,23 @@ export function identifierViolation(
   profile: IdentifierProfile,
   text: string,
 ): Violation | undefined {
-  if (text.length === 0) return { rule: 'EMPTY', message: 'an identifier may not be empty' };
-  // Before anything else: UTS #39 §3.1.1.1's global conditions include NFC, and
+  // Before any character: UTS #39 §3.1.1.1's global conditions include NFC, and
   // `joinerPermitted` is written to that assumption rather than re-checking it per joiner.
-  if (!isNormalized(profile.normalization, text)) {
+  if (text.length > 0 && !isNormalized(profile.normalization, text)) {
     return {
       rule: 'NOT_NORMALIZED',
       message: `'${text}' is not in ${profile.normalization} form`,
     };
   }
+  return shapeViolation(profile, text);
+}
+
+/**
+ * {@link identifierViolation} of a text in `profile`'s form, which is not checked: `identifier-parser.ts`
+ * puts it there, and would pay to normalize it again.
+ */
+export function shapeViolation(profile: IdentifierProfile, text: string): Violation | undefined {
+  if (text.length === 0) return { rule: 'EMPTY', message: 'an identifier may not be empty' };
   const first = text.codePointAt(0) ?? 0;
   if (!profileStart(profile, first)) {
     return at(
