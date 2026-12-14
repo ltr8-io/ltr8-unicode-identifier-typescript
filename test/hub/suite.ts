@@ -837,16 +837,21 @@ export function runSuite(
   const suite = readSuite(directory, formats);
   const met = new Set<string>();
   const files = suite.files.map((file) => asked(file, declared, met, own));
-  const failures = files.flatMap((file) => judgeFile(file, judge));
+  // Counted where a case is judged, so that one lost before it is not counted as run.
+  let run = 0;
+  const counting: Judge = (c) => {
+    run++;
+    return judge(c);
+  };
+  const failures = files.flatMap((file) => judgeFile(file, counting));
   const count = (of: readonly SuiteFile[]): number =>
     of.reduce((sum, file) => sum + file.cases.length, 0);
-  const run = count(files);
   return {
     directory,
     files: suite.files.length,
     run,
     passed: run - failures.length,
-    skipped: count(suite.files) - run,
+    skipped: count(suite.files) - count(files),
     idle: Object.keys(declared).filter((capability) => !met.has(capability)),
     failures,
     faults: [...suite.faults, ...suite.files.flatMap((file) => file.faults)],
