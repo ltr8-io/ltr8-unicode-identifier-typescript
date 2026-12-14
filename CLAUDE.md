@@ -18,7 +18,9 @@ another port, and answers the questions this one answers. The hub holds what eve
 - the issues, for every port: this repository takes none and keeps no list of outstanding work;
 - `ucd/` — the Unicode data files the tables here are generated from, which
   `scripts/fetch-references.sh` fetches at a pinned commit;
-- `conformance/` — the comparison of the ports' answers;
+- `conformance/` — the comparison of the ports' answers, and in `conformance/cases/` the stated cases
+  of a parser, worked out from the standards and never taken from a port, which the same script
+  fetches at the same commit;
 - `docs/surface.md` — each question's name in each language;
 - `docs/differences.md` — the differences that are deliberate;
 - `docs/releasing.md` — the rules every release keeps.
@@ -92,7 +94,7 @@ has no default, so that a version added does not compile until its rule is state
 **This list is the CI job, in order** (`.github/workflows/ci.yml`).
 
 ```bash
-./scripts/fetch-references.sh   # the Unicode data files, at the pinned commit
+./scripts/fetch-references.sh   # the Unicode data files and the stated cases, at the pinned commit
 npm ci
 npm run typecheck
 npm run lint
@@ -115,6 +117,16 @@ the hub's comparison is what runs the library on hosts of the two.
 
 `test/ucd-tables.test.ts` holds every table to the data file it is generated from and skips
 without `.references/`, so run the fetch script before trusting a green run.
+
+`test/hub/identifier.test.ts` asks every stated case of each of a parser's ways in, through
+`test/hub/suite.ts`, this port's copy, with changes of its own, of the reader that the ltr8
+libraries with cases of this format share. It is written to the contract in the `README.md` of the
+cases. It skips those that a capability this port lacks marks, as the hub's `docs/differences.md`
+declares: `octets`, and `joiners` on a host of Unicode 15.0. It asserts how many it ran and skipped,
+and `planted.test.ts` beside it that a wrong answer fails. It never skips the suite: without the
+cases, or with a checkout at another commit than the pin, it fails and says to run the script.
+Moving the pin changes the counts where it brings new cases. Where a case and this library differ,
+the standards say which is right, and the case is never changed here.
 
 Packing builds first (`prepack`), so an archive made by `npm pack` or any publish holds the source
 at hand, never a `dist/` left from an earlier build.
@@ -298,13 +310,13 @@ Each is easy to break silently; the test that holds it is named.
 - `identifierViolation` never normalizes: text not in the profile's form is `NOT_NORMALIZED`
   (`identifier-profile.test.ts`). A parser does, and is the only thing that does or that limits a
   length.
-- A parser is what the hub's `docs/parser.md` says it is (`identifier-parser.test.ts`). It judges a
-  length first, in bytes of UTF-8, before it normalizes, since a host's `normalize` can take seconds
-  over a long text. Its ways in agree with each other and with `identifierViolation` of the
-  normalized text, but for a lone surrogate, which it refuses before the form is applied, whatever
-  the form and the profile. It applies the form once, and does not ask whether the value is in it,
-  which a well-formed text's is. A refusal's index is into the text, or into the value where there
-  is one.
+- A parser is what the hub's `docs/parser.md` says it is (`identifier-parser.test.ts`), and answers
+  the hub's stated cases as they state (`hub/identifier.test.ts`). It judges a length first, in
+  bytes of UTF-8, before it normalizes, since a host's `normalize` can take seconds over a long
+  text. Its ways in agree with each other and with `identifierViolation` of the normalized text, but
+  for a lone surrogate, which it refuses before the form is applied, whatever the form and the
+  profile. It applies the form once, and does not ask whether the value is in it, which a
+  well-formed text's is. A refusal's index is into the text, or into the value where there is one.
 - A skeleton is NFD, the default ignorable code points removed from Unicode 15.1, the mapping, and
   NFD again; a string is not confusable with itself, and a scope reports a pair and never a lone
   name (`skeleton.test.ts`, `confusable-scope.test.ts`).

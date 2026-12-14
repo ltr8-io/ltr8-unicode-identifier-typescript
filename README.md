@@ -402,7 +402,7 @@ That is the whole of it. The tables, their encoding and the resolution of script
 ## Building
 
 ```bash
-./scripts/fetch-references.sh   # the Unicode data files, pinned
+./scripts/fetch-references.sh   # the Unicode data files and the hub's stated cases, pinned
 npm ci
 npm run typecheck
 npm run lint
