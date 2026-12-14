@@ -32,7 +32,7 @@ describe("the hub's stated cases", () => {
     expect(report.failures, said).toEqual([]);
     // What the suite at the pin comes to, so that a case lost on the way to the judge fails. These
     // change with the pin.
-    const [run, skipped] = LACKS_HERE === LACKS ? [1425, 113] : [1318, 220];
+    const [run, skipped] = LACKS_HERE === LACKS ? [1553, 257] : [1446, 364];
     expect({ files: report.files, run: report.run, skipped: report.skipped }, said).toEqual({
       files: 14,
       run,
