@@ -172,12 +172,12 @@ describe('a suite that is not the one pinned', () => {
 
 describe('the capabilities', () => {
   // No Node that runs the tests carries Unicode 15.0, so what is declared there is asked here.
-  it('mark 39 cases of octets, and 107 more of joiners on a host of Unicode 15.0', () => {
+  it('mark 113 cases of octets, and 107 more of joiners on a host of Unicode 15.0', () => {
     const suite = hubCases(HUB);
     const later = run(suite, LACKS);
-    expect([later.run, later.skipped, later.idle]).toEqual([1425, 39, []]);
+    expect([later.run, later.skipped, later.idle]).toEqual([1425, 113, []]);
     const oldest = run(suite, LACKS_ON_15_0);
-    expect([oldest.run, oldest.skipped, oldest.idle]).toEqual([1318, 146, []]);
+    expect([oldest.run, oldest.skipped, oldest.idle]).toEqual([1318, 220, []]);
     expect(oldest.failures).toEqual([]);
     const joiners = run(suite, { [JOINERS_CAPABILITY]: 'alone' });
     expect(joiners.skipped).toBe(107);
