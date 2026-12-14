@@ -1,0 +1,425 @@
+import { describe, expect, it } from 'vitest';
+import {
+  IdentifierConstraintError,
+  IdentifierSyntaxError,
+  identifierParser,
+  type IdentifierParser,
+  type IdentifierParserOptions,
+} from '../src/identifier-parser.js';
+import {
+  identifierProfile,
+  identifierProfileOf,
+  identifierViolation,
+} from '../src/identifier-profile.js';
+import { isNormalized, normalize, type Normalization } from '../src/normalization.js';
+
+function cp(...points: number[]): string {
+  return String.fromCodePoint(...points);
+}
+
+/** Whole numbers below the one asked for, the same in every run. */
+function randomFrom(seed: number): (below: number) => number {
+  let state = seed;
+  return (below) => {
+    state = (state * 48_271) % 2_147_483_647;
+    return state % below;
+  };
+}
+
+const FORMS: readonly Normalization[] = [
+  'NONE',
+  'NFC',
+  'NFD',
+  'NFKC',
+  'NFKD',
+  'NFKC_CASEFOLD',
+  'ASCII_CASEFOLD',
+];
+
+const E_ACUTE = cp(0xe9);
+const E_AND_ACUTE = cp(0x65, 0x301);
+
+type Lengths = Omit<IdentifierParserOptions, 'profile'>;
+
+function parser(normalization: Normalization, lengths: Lengths = {}): IdentifierParser {
+  return identifierParser({
+    profile: identifierProfile({ startAdd: '$', medial: '-', normalization }),
+    ...lengths,
+  });
+}
+
+/** What `parse` answers: the value, or what its error carries, in the shape `refusal` answers. */
+function read(by: IdentifierParser, text: string): unknown {
+  try {
+    return by.parse(text);
+  } catch (error) {
+    if (error instanceof IdentifierSyntaxError) {
+      const { rule, index, value } = error;
+      return value === undefined ? { rule, index } : { rule, index, value };
+    }
+    if (error instanceof IdentifierConstraintError) return { constraint: error.constraint };
+    throw error;
+  }
+}
+
+const TOO_SHORT = { constraint: 'MIN_LENGTH' };
+const TOO_LONG = { constraint: 'MAX_LENGTH' };
+
+describe('a parser of identifiers', () => {
+  it('answers the text in the form of the profile', () => {
+    expect(parser('NFC').parse(`caf${E_AND_ACUTE}`)).toBe(`caf${E_ACUTE}`);
+    expect(parser('NFD').parse(`caf${E_ACUTE}`)).toBe(`caf${E_AND_ACUTE}`);
+    expect(parser('NFKC').parse(`${cp(0xfb01)}le`)).toBe('file');
+    expect(parser('NFKC_CASEFOLD').parse(`Stra${cp(0xdf)}e`)).toBe('strasse');
+    expect(parser('ASCII_CASEFOLD').parse('Content-Type')).toBe('content-type');
+    expect(parser('NONE').parse(`caf${E_AND_ACUTE}`)).toBe(`caf${E_AND_ACUTE}`);
+  });
+
+  it('refuses with a rule, an index, and a value only where the form changed the text', () => {
+    const nfc = parser('NFC');
+    const zwnj = cp(0x200c);
+    expect(read(nfc, '')).toEqual({ rule: 'EMPTY', index: 0 });
+    expect(read(nfc, '2nd')).toEqual({ rule: 'NOT_START_CHARACTER', index: 0 });
+    expect(read(nfc, `ad${zwnj}min`)).toEqual({ rule: 'JOINER_OUT_OF_CONTEXT', index: 2 });
+    expect(read(nfc, 'a--b')).toEqual({ rule: 'MEDIAL_AFTER_MEDIAL', index: 2 });
+    expect(read(nfc, 'a b')).toEqual({ rule: 'NOT_IDENTIFIER_CHARACTER', index: 1 });
+    expect(read(nfc, 'a-')).toEqual({ rule: 'MEDIAL_AT_END', index: 1 });
+
+    for (const [tail, rule, index] of [
+      [`${zwnj}b`, 'JOINER_OUT_OF_CONTEXT', 1],
+      ['--', 'MEDIAL_AFTER_MEDIAL', 2],
+      ['!', 'NOT_IDENTIFIER_CHARACTER', 1],
+      ['-', 'MEDIAL_AT_END', 1],
+    ] as const) {
+      const value = `${E_ACUTE}${tail}`;
+      expect(read(nfc, `${E_AND_ACUTE}${tail}`)).toEqual({ rule, index, value });
+    }
+    expect(read(nfc, `2${E_AND_ACUTE}`)).toEqual({
+      rule: 'NOT_START_CHARACTER',
+      index: 0,
+      value: `2${E_ACUTE}`,
+    });
+    expect(read(parser('NFKC_CASEFOLD'), cp(0xad, 0xad))).toEqual({
+      rule: 'EMPTY',
+      index: 0,
+      value: '',
+    });
+  });
+
+  it('refuses in the value a character that the text does not hold', () => {
+    // U+FDFA is four words and the spaces between them in NFKC.
+    const refusal = parser('NFKC').refusal(`a${cp(0xfdfa)}!`);
+    expect(refusal).toMatchObject({ rule: 'NOT_IDENTIFIER_CHARACTER', index: 4 });
+    const value = refusal !== undefined && 'value' in refusal ? refusal.value : undefined;
+    expect(value).toHaveLength(20);
+    expect(value?.charAt(4)).toBe(' ');
+  });
+
+  it('refuses a lone surrogate before anything else of the text, whatever the form and profile', () => {
+    // U+200C removed joins the halves of U+1D400, whose form is `a`, and those of U+20000, its own.
+    for (const normalization of FORMS) {
+      const adding = identifierProfile({
+        startAdd: '\uD835\uD840',
+        continueAdd: '\uDC00',
+        normalization,
+      });
+      expect(identifierViolation(adding, '\uD835')).toBeUndefined();
+      for (const each of [parser(normalization), identifierParser({ profile: adding })]) {
+        for (const [broken, index] of [
+          ['\uD835', 0],
+          ['\uD835\u200C\uDC00', 0],
+          ['\uD840\u200C\uDC00', 0],
+          ['\uDC00\uD835', 0],
+          ['\uD835A', 0],
+          ['b\uD835\u00AD\uDC00', 1],
+          ['1\uD835', 1],
+          ['A\uDC00', 1],
+          ['e\u0301!\uD840', 3],
+          ['\uD840\uDC00\uDC00', 2],
+          ['\uFDFA\uD840\uD840\uDC00', 1],
+        ] as const) {
+          const rule = index === 0 ? 'NOT_START_CHARACTER' : 'NOT_IDENTIFIER_CHARACTER';
+          expect(read(each, broken)).toEqual({ rule, index });
+          expect(each.isValid(broken)).toBe(false);
+        }
+      }
+    }
+    expect(() => parser('NFKC_CASEFOLD').parse('b\uD835\u200C\uDC00')).toThrow(
+      "'b\uD835\u200C\uDC00': U+D835 at index 1 cannot appear in an identifier",
+    );
+  });
+
+  it('makes a value that is in the form of every well-formed text', () => {
+    // Why a parser gives no NOT_NORMALIZED, and does not ask. The characters are those a form changes, and the marks, whose order it does: the ones that could
+    // leave a value out of its form.
+    const characters: string[] = [];
+    for (let codePoint = 0; codePoint <= 0x10ffff; codePoint++) {
+      const character = cp(codePoint);
+      if (/\p{Surrogate}/u.test(character)) continue;
+      if (
+        /\p{Mn}/u.test(character) ||
+        !isNormalized('NFKC_CASEFOLD', character) ||
+        !isNormalized('NFD', character)
+      ) {
+        characters.push(character);
+      }
+    }
+    const random = randomFrom(31);
+    for (const form of FORMS) {
+      for (let i = 0; i < 50_000; i++) {
+        let text = '';
+        for (let length = 1 + random(6); length > 0; length--) {
+          text += characters[random(characters.length)] ?? '';
+        }
+        const value = normalize(form, text);
+        if (!isNormalized(form, value)) expect.fail(JSON.stringify(text));
+      }
+    }
+  });
+});
+
+describe('the length of a text', () => {
+  /** Letters of one to four bytes of UTF-8. */
+  const LETTERS = ['a', cp(0x5d0), cp(0x4e00), cp(0x10000)];
+
+  function countsAs(text: string, bytes: number): void {
+    for (let length = 1; length <= bytes + 2; length++) {
+      const what = `${JSON.stringify(text)} as ${String(length)}`;
+      const atLeast = parser('NONE', { minLength: length }).refusal(text);
+      const atMost = parser('NONE', { maxLength: length }).refusal(text);
+      expect(atLeast !== undefined && 'constraint' in atLeast, what).toBe(bytes < length);
+      expect(atMost !== undefined && 'constraint' in atMost, what).toBe(bytes > length);
+      if (bytes < length) expect(atLeast).toEqual(TOO_SHORT);
+      if (bytes > length) expect(atMost).toEqual(TOO_LONG);
+    }
+  }
+
+  it('is in bytes of UTF-8', () => {
+    LETTERS.forEach((letter, i) => {
+      for (let count = 0; count <= 9; count++) {
+        countsAs(letter.repeat(count), (i + 1) * count);
+        countsAs(`a${letter.repeat(count)}${cp(0x7ff)}`, 3 + (i + 1) * count);
+      }
+    });
+    countsAs(cp(0x7f), 1);
+    countsAs(cp(0x80), 2);
+    countsAs(cp(0x7ff), 2);
+    countsAs(cp(0x800), 3);
+    countsAs(cp(0xffff), 3);
+    countsAs(cp(0x10ffff), 4);
+  });
+
+  it('counts a lone surrogate as three', () => {
+    countsAs('\uD840', 3);
+    countsAs('\uDC00', 3);
+    countsAs('\uDC00\uD840', 6);
+    countsAs('\uD840\uD840\uDC00', 7);
+    countsAs('\uD840a\uDC00', 7);
+  });
+
+  it('is of the text and not of the value', () => {
+    expect(parser('NFKC_CASEFOLD', { maxLength: 6 }).parse(cp(0xfb03, 0xfb01))).toBe('ffifi');
+    const nfc = parser('NFC', { maxLength: 2 });
+    expect(read(nfc, E_AND_ACUTE)).toEqual(TOO_LONG);
+    expect(nfc.parse(E_ACUTE)).toBe(E_ACUTE);
+  });
+
+  it('is at most 256 unless it is set, and 2,048 where it is', () => {
+    for (const by of [parser('NONE'), parser('NONE', { maxLength: 2048 })]) {
+      LETTERS.forEach((letter, i) => {
+        const longest = letter.repeat(Math.floor(by.options.maxLength / (i + 1)));
+        expect(read(by, longest)).toBe(longest);
+        expect(read(by, longest + letter)).toEqual(TOO_LONG);
+      });
+    }
+  });
+
+  it('refuses a text before anything else is asked of it', () => {
+    const by = parser('NONE', { minLength: 2, maxLength: 5 });
+    expect(read(by, '1')).toEqual(TOO_SHORT);
+    expect(read(by, '')).toEqual(TOO_SHORT);
+    expect(read(by, '1 2 3 ')).toEqual(TOO_LONG);
+    expect(read(by, '1 2 3')).toEqual({ rule: 'NOT_START_CHARACTER', index: 0 });
+  });
+
+  it('refuses a long text at once', () => {
+    // The host sorts these marks in time that grows with the square of their number, so one
+    // `identifierViolation` of the text takes seconds. 7,000 reads of it fit in the limit here.
+    const marks = `a${cp(0x301, 0x323).repeat(65_536)}`;
+    expect(marks).toHaveLength(131_073);
+    const start = performance.now();
+    for (const form of FORMS) {
+      const by = parser(form, { maxLength: 2048 });
+      for (let i = 0; i < 250; i++) {
+        expect(by.refusal(marks)).toEqual(TOO_LONG);
+        expect(read(by, marks)).toEqual(TOO_LONG);
+        expect(by.tryParse(marks)).toBeUndefined();
+        expect(by.isValid(marks)).toBe(false);
+        expect(performance.now() - start).toBeLessThan(2_000);
+      }
+    }
+  });
+});
+
+describe('the options of a parser', () => {
+  it('are answered with each default filled in, and frozen', () => {
+    const profile = identifierProfile();
+    const by = identifierParser({ profile });
+    expect(by.options).toEqual({ profile, minLength: 0, maxLength: 256 });
+    expect(by.options.profile).toBe(profile);
+    expect(parser('NFC', { minLength: 257, maxLength: 257 }).options).toMatchObject({
+      minLength: 257,
+      maxLength: 257,
+    });
+    expect(parser('NFC', { minLength: 2048, maxLength: 2048 }).options.minLength).toBe(2048);
+  });
+
+  it('make no parser where a length is out of range, or the two admit nothing', () => {
+    const refused: Lengths[] = [
+      { minLength: -1 },
+      { minLength: 0.5 },
+      { minLength: NaN },
+      { minLength: 257 },
+      { minLength: 2049, maxLength: 2049 },
+      { minLength: 3, maxLength: 2 },
+      { maxLength: 0 },
+      { maxLength: -1 },
+      { maxLength: 2049 },
+      { maxLength: 1.5 },
+      { maxLength: Infinity },
+    ];
+    for (const lengths of refused) {
+      expect(() => parser('NFC', lengths), JSON.stringify(lengths)).toThrow(RangeError);
+    }
+    for (const length of ['1', null, 1n]) {
+      expect(() => parser('NFC', { minLength: length as never })).toThrow(TypeError);
+      expect(() => parser('NFC', { maxLength: length as never })).toThrow(TypeError);
+    }
+  });
+
+  it('make no parser of an incoherent profile', () => {
+    const profile = identifierProfileOf({ start: 'NONE', continue: 'XID', normalization: 'NFC' });
+    expect(() => identifierParser({ profile })).toThrow(RangeError);
+    expect(() => identifierParser({ profile })).toThrow('the Start set is empty');
+  });
+});
+
+describe('the ways in', () => {
+  it('may be called apart from the parser', () => {
+    const { parse, tryParse, isValid, refusal } = parser('NFC');
+    expect([parse('a'), tryParse('a'), isValid('a'), refusal('a')]).toEqual([
+      'a',
+      'a',
+      true,
+      undefined,
+    ]);
+  });
+
+  it('answer a refusal that is frozen, with a value only where there is one', () => {
+    const by = parser('NFC', { maxLength: 4 });
+    const refusals = [by.refusal('a-'), by.refusal(`${E_AND_ACUTE}-`), by.refusal('long-')];
+    expect(refusals.map((each) => Object.keys(each ?? {}))).toEqual([
+      ['rule', 'index'],
+      ['rule', 'index', 'value'],
+      ['constraint'],
+    ]);
+    for (const each of refusals) expect(Object.isFrozen(each)).toBe(true);
+  });
+
+  it('throw one of two errors, neither a kind of the other', () => {
+    const by = parser('NFC', { minLength: 2, maxLength: 4 });
+    const thrown = (text: string): unknown => {
+      try {
+        return by.parse(text);
+      } catch (error) {
+        return error;
+      }
+    };
+    const syntax = thrown('2nd');
+    expect(syntax).toBeInstanceOf(IdentifierSyntaxError);
+    expect(syntax).toBeInstanceOf(SyntaxError);
+    expect(syntax).not.toBeInstanceOf(RangeError);
+    expect(syntax).toMatchObject({ name: 'IdentifierSyntaxError', value: undefined });
+    const constraint = thrown('long-');
+    expect(constraint).toBeInstanceOf(IdentifierConstraintError);
+    expect(constraint).toBeInstanceOf(RangeError);
+    expect(constraint).not.toBeInstanceOf(SyntaxError);
+    expect(constraint).toMatchObject({ name: 'IdentifierConstraintError' });
+  });
+
+  it('word a refusal for a person', () => {
+    // The words may change. That they name the character, where it is, and the unit of a length may not.
+    const by = parser('NFC', { minLength: 2, maxLength: 4 });
+    expect(() => by.parse('a--')).toThrow(
+      "'a--': U+002D at index 2 follows another medial character",
+    );
+    expect(() => by.parse(`${E_AND_ACUTE}-`)).toThrow(
+      `once normalized, '${E_ACUTE}-': U+002D at index 1 is a medial character`,
+    );
+    expect(() => by.parse('a')).toThrow('shorter than minLength, 2 bytes of UTF-8');
+    expect(() => by.parse('abcde')).toThrow('longer than maxLength, 4 bytes of UTF-8');
+  });
+
+  it('refuse what is not a string', () => {
+    const by = parser('NFC');
+    for (const text of [undefined, null, 1, ['a'], new String('a')]) {
+      expect(() => by.parse(text as never)).toThrow(TypeError);
+      expect(() => by.refusal(text as never)).toThrow(TypeError);
+      expect(by.tryParse(text as never)).toBeUndefined();
+      expect(by.isValid(text as never)).toBe(false);
+    }
+  });
+
+  it.each(FORMS)('agree with the violation of the normalized text, %s', (form) => {
+    const by = parser(form, { maxLength: 12 });
+    const expected = (text: string): unknown => {
+      let bytes = 0;
+      let units = 0;
+      let lone = -1;
+      for (const character of text) {
+        const codePoint = character.codePointAt(0) ?? 0;
+        if (lone < 0 && codePoint >= 0xd800 && codePoint <= 0xdfff) lone = units;
+        units += character.length;
+        bytes += codePoint < 0x80 ? 1 : codePoint < 0x800 ? 2 : codePoint < 0x10000 ? 3 : 4;
+      }
+      if (bytes > 12) return TOO_LONG;
+      if (lone === 0) return { rule: 'NOT_START_CHARACTER', index: 0 };
+      if (lone > 0) return { rule: 'NOT_IDENTIFIER_CHARACTER', index: lone };
+      const value = normalize(form, text);
+      const violation = identifierViolation(by.options.profile, value);
+      if (violation === undefined) return value;
+      const { rule, index = 0 } = violation;
+      return value === text ? { rule, index } : { rule, index, value };
+    };
+    // Compared as text, an assertion for each being most of the time of the test.
+    const agrees = (text: string): void => {
+      const answer = expected(text);
+      const reads = typeof answer === 'string';
+      const ways = JSON.stringify([
+        read(by, text),
+        by.tryParse(text) ?? null,
+        by.refusal(text) ?? null,
+        by.isValid(text),
+      ]);
+      const same = JSON.stringify([answer, reads ? answer : null, reads ? null : answer, reads]);
+      if (ways !== same) expect(ways, JSON.stringify(text)).toBe(same);
+    };
+    for (let codePoint = 0; codePoint <= 0x10ffff; codePoint++) {
+      const character = cp(codePoint);
+      if (!/[\p{Cn}\p{Co}]/u.test(character)) agrees(`a${character}`);
+    }
+    // What composes, reorders, folds, vanishes and is refused, with halves that meet as a pair or not.
+    const alphabet =
+      'abZ1-$e' +
+      cp(0x301, 0x316, 0x1100, 0x1161, 0xe9, 0xfb01, 0xfdfa, 0x200c, 0x200d, 0x628, 0x915, 0x94d) +
+      cp(0xad, 0x430, 0x1d400, 0x20000);
+    const random = randomFrom(30);
+    for (let i = 0; i < 50_000; i++) {
+      let text = '';
+      for (let length = random(9); length > 0; length--) {
+        text += alphabet.charAt(random(alphabet.length));
+      }
+      agrees(text);
+    }
+  });
+});

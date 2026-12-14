@@ -104,6 +104,17 @@ refused?.message;
 // '2nd_place': U+0032 at index 0 cannot start an identifier -- its Start characters are XID_Start and '_'
 ```
 
+`identifierViolation` judges a name as it stands. A parser takes the name as it was written, puts it
+in the profile's form and answers the identifier:
+
+```ts
+import { identifierParser } from '@ltr8/unicode-identifier';
+
+const parser = identifierParser({ profile: names });
+parser.parse('Total'); // 'total'
+parser.parse('2nd_place'); // throws an IdentifierSyntaxError: rule 'NOT_START_CHARACTER', index 0
+```
+
 Two names that read alike share a skeleton, so a set of names can be checked for look-alikes:
 
 ```ts
@@ -172,6 +183,49 @@ shapes the text, as between two joining Arabic letters or after an Indic virama,
 On a host of Unicode 15.0 no profile admits a joiner. UAX #31 for that version says the two "are not
 in XID_Continue", so a name that holds one is refused as `NOT_IDENTIFIER_CHARACTER`, the message
 naming the version that judged, and a profile may not add one, as it may add no invisible character.
+
+### Which identifier is this text?
+
+`identifierParser({ profile, minLength, maxLength })` makes a parser, once, which then reads a text
+in one call. It judges the text's length, puts the text in the profile's form, judges what that
+makes as `identifierViolation` does, and answers it. Compare and keep the value answered, never the
+text: `e` and U+0301 read, under a profile in NFC, as the one character `é`.
+
+| Member           | Answers                                                                              |
+| ---------------- | ------------------------------------------------------------------------------------ |
+| `parse(text)`    | the identifier, or throws                                                            |
+| `tryParse(text)` | the identifier, or `undefined` where the text is refused                             |
+| `isValid(text)`  | whether the text reads                                                               |
+| `refusal(text)`  | why `parse` would refuse the text, with no error made, or `undefined` where it reads |
+| `options`        | what the parser was made with, each default filled in                                |
+
+A refusal is one of two kinds, neither a kind of the other:
+
+- **The text is no identifier of the profile.** `parse` throws an `IdentifierSyntaxError` and
+  `refusal` answers a record, each with a `rule`, an `index` and, sometimes, a `value`. The rule is
+  `'EMPTY'`, `'NOT_START_CHARACTER'`, `'JOINER_OUT_OF_CONTEXT'`, `'MEDIAL_AFTER_MEDIAL'`,
+  `'NOT_IDENTIFIER_CHARACTER'` or `'MEDIAL_AT_END'`. `value` is what the form made of the text,
+  where that is not the text. `index` is the character refused, in the value where there is one, and
+  in the text otherwise. A lone surrogate is refused before anything else of the text, whatever the
+  form would make of it.
+- **The parser declines the text's length**, and has judged nothing else of it. `parse` throws an
+  `IdentifierConstraintError` and `refusal` answers a record, each with a `constraint`,
+  `'MIN_LENGTH'` or `'MAX_LENGTH'`.
+
+```ts
+const refusal = parser.refusal('a--b');
+if (refusal !== undefined) {
+  if ('rule' in refusal) console.log(refusal.rule, refusal.value ?? 'a--b', refusal.index);
+  else console.log(refusal.constraint);
+}
+// NOT_IDENTIFIER_CHARACTER a--b 1
+```
+
+**A length is in bytes of UTF-8**, of the text as it is given, so that every port of the library
+refuses the same texts. A text may be 256 bytes unless `maxLength` says otherwise, from 1 to 2,048,
+and `minLength` is 0 unless it is set. There is no parser without a limit: it is what keeps the time
+of a read small, whatever the text. The value has no limit of its own, and can be 11 times as many
+bytes as the text (U+FDFA in NFKC), so a caller who must bound what it stores checks the value.
 
 ### Is this character space, or invisible?
 
@@ -288,6 +342,8 @@ host's version does not assign the character.
 | Know the host              | `hostUnicodeVersion`, `detectUnicodeVersion`, `describeHostUnicode`, `hostJudgement`, `DetectedUnicodeVersion`                                                                                           |
 | Declare a profile          | `identifierProfile`, `identifierProfileOf`, `profileIncoherence`, `IdentifierProfile`, `IdentifierProfileDeclaration`, `IdentifierBase`                                                                  |
 | Judge a name               | `identifierViolation`, `identifierEnd`, `Violation`, `ViolationRule`                                                                                                                                     |
+| Read a name                | `identifierParser`, `IdentifierParser`, `IdentifierParserOptions`, `IdentifierSyntaxError`, `IdentifierConstraintError`                                                                                  |
+| A parser's refusal         | `IdentifierRefusal`, `IdentifierSyntaxRefusal`, `IdentifierConstraintRefusal`, `IdentifierConstraint`                                                                                                    |
 | A profile's character sets | `profileStart`, `profileContinue`, `profileMedial`, `profileAdmits`, `profileAdds`                                                                                                                       |
 | Normalize                  | `normalize`, `isNormalized`, `nfc`, `isNfc`, `nfd`, `nfkc`, `nfkd`, `nfkcCasefold`, `asciiCasefold`, `Normalization`                                                                                     |
 | Look-alikes                | `Unicode.skeleton`, `confusable`, `firstCollision`, `confusableScope`; `ConfusableScope`, `ConfusableCollision`                                                                                          |
@@ -305,11 +361,13 @@ That is the whole of it. The tables, their encoding and the resolution of script
   as two.
 - **A number that is no code point has no property.** Every property is `false` of `-1`, `NaN`,
   `0x110000` and `65.5`, and such a number is of the script `'Unknown'`.
-- **A wrong argument is a `RangeError`**: a version not carried, a form, a base, a level or a
-  script that is none the library names, an incoherent profile, an index outside the text. A value
-  misspelled is refused and never read as another. The library has no error class of its own.
-- **Nothing is refused for you.** A violation is a value returned. Which profile, form and level
-  apply, and what to do with a refusal, are the caller's policy.
+- **A wrong argument is a `RangeError`**: a version not carried, a form, a base, a level or a script
+  that is none the library names, an incoherent profile, a length no parser can have, an index
+  outside the text. A value misspelled is refused and never read as another. To a parser, a length
+  that is no number, or a text that is no string given to `parse` or `refusal`, is a `TypeError`.
+- **Nothing is refused for you, but by a parser's `parse`.** It throws one of the library's two
+  error classes. Everywhere else a violation or a refusal is a value returned. Which profile, form
+  and level apply, and what to do with a refusal, are the caller's policy.
 - **A profile and a `Unicode` are immutable**, and a `Unicode`'s members are functions that hold
   it, so each may be passed on its own. An answer that is kept is frozen: the scripts of a code
   point are one array, handed to every caller that asks.
@@ -326,6 +384,10 @@ That is the whole of it. The tables, their encoding and the resolution of script
   where the Java answers that they are `XID_Continue` and `ID_Continue` on every JDK.
 - A profile is declared by a record where the Java has a builder, and what the Java's profile and
   `Unicode` answer as methods are functions taking the profile, or members of a `Unicode`.
+- A parser reads a whole text, where the Java's also reads a range of one, and answers a refusal as
+  a record, where the Java's calls a function of the caller's. Its message for a character that
+  cannot start a name says why, and which Unicode version judged, where the Java's names the
+  character alone.
 - An absent answer is `undefined` where the Java's is `Optional.empty`, and a violation with no
   place has no `index` where the Java's is `-1`.
 - A script is its Unicode Character Database name as a string, JavaScript having no

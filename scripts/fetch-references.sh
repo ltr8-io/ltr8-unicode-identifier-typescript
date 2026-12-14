@@ -17,7 +17,7 @@ REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 REF_DIR="$REPO_ROOT/.references"
 
 UCD_REPO="https://github.com/ltr8-io/ltr8-unicode-identifier"
-UCD_PIN="d6bba08d0ca278fa91ad083940db536b75b7df25"
+UCD_PIN="4e88beb8de2454c7494e9073105d83548a5c35bd"
 
 if [ "${1:-}" = "--force" ]; then
   echo "==> --force: removing $REF_DIR"
