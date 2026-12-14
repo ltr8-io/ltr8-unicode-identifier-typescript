@@ -30,8 +30,9 @@ jobs:
           node-version: ${{ matrix.node }}
           cache: npm
 
-      # The tables are generated from them, and the tests hold the tables to them.
-      - name: Fetch the Unicode data files
+      # The tables are generated from the data files, and the tests hold the tables to them and the
+      # library to the stated cases. Without the cases the tests fail.
+      - name: Fetch the Unicode data files and the stated cases
         run: ./scripts/fetch-references.sh
 
       - name: Install dependencies
