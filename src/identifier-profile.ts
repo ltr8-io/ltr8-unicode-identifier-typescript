@@ -406,6 +406,19 @@ export function shapeViolation(profile: IdentifierProfile, text: string): Violat
 }
 
 /**
+ * The refusal of the first lone surrogate of `text`, or `undefined` where it holds none: what
+ * {@link shapeViolation} says of a character that no base admits, though a profile may add it.
+ */
+export function loneSurrogateViolation(text: string): Violation | undefined {
+  const index = text.search(/\p{Surrogate}/u);
+  if (index < 0) return undefined;
+  const codePoint = text.charCodeAt(index);
+  return index === 0
+    ? at('NOT_START_CHARACTER', text, codePoint, index, ' cannot start an identifier')
+    : at('NOT_IDENTIFIER_CHARACTER', text, codePoint, index, ' cannot appear in an identifier');
+}
+
+/**
  * Where the longest run of `text` that starts at `from` and has an identifier's shape ends,
  * `Start Continue* (Medial Continue+)*`, or `from` where no Start character stands: for a
  * tokenizer, which reads a name from `from` to the index returned. A medial character is part of

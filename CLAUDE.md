@@ -301,8 +301,10 @@ Each is easy to break silently; the test that holds it is named.
 - A parser is what the hub's `docs/parser.md` says it is (`identifier-parser.test.ts`). It judges a
   length first, in bytes of UTF-8, before it normalizes, since a host's `normalize` can take seconds
   over a long text. Its ways in agree with each other and with `identifierViolation` of the
-  normalized text, and it applies the form once: a value that is not in it is refused, which no
-  well-formed text makes. A refusal's index is into the text, or into the value where there is one.
+  normalized text, but for a lone surrogate, which it refuses before the form is applied, whatever
+  the form and the profile. It applies the form once, and does not ask whether the value is in it,
+  which a well-formed text's is. A refusal's index is into the text, or into the value where there
+  is one.
 - A skeleton is NFD, the default ignorable code points removed from Unicode 15.1, the mapping, and
   NFD again; a string is not confusable with itself, and a scope reports a pair and never a lone
   name (`skeleton.test.ts`, `confusable-scope.test.ts`).

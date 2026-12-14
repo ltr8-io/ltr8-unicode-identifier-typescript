@@ -115,32 +115,42 @@ describe('a parser of identifiers', () => {
     expect(value?.charAt(4)).toBe(' ');
   });
 
-  it('refuses a value that is not in the form', () => {
-    // Removing U+200C joins the halves of U+1D400, whose form is `a`. A character that the form
-    // removes as well, U+E0001, and one that is its own form, U+20000, are beside it.
-    const casefold = parser('NFKC_CASEFOLD');
-    for (const [broken, value] of [
-      ['\uD835\u200C\uDC00', '\uD835\uDC00'],
-      ['b\uD835\u00AD\uDC00', 'b\uD835\uDC00'],
-      ['\uDB40\u200C\uDC01', '\uDB40\uDC01'],
-      ['\uD835\uDB40\u200C\uDC01\uDC00', '\uD835\uDB40\uDC01\uDC00'],
-    ] as const) {
-      expect(read(casefold, broken)).toEqual({ rule: 'NOT_NORMALIZED', index: 0, value });
-      expect(casefold.isValid(broken)).toBe(false);
+  it('refuses a lone surrogate before anything else of the text, whatever the form and profile', () => {
+    // U+200C removed joins the halves of U+1D400, whose form is `a`, and those of U+20000, its own.
+    for (const normalization of FORMS) {
+      const adding = identifierProfile({
+        startAdd: '\uD835\uD840',
+        continueAdd: '\uDC00',
+        normalization,
+      });
+      expect(identifierViolation(adding, '\uD835')).toBeUndefined();
+      for (const each of [parser(normalization), identifierParser({ profile: adding })]) {
+        for (const [broken, index] of [
+          ['\uD835', 0],
+          ['\uD835\u200C\uDC00', 0],
+          ['\uD840\u200C\uDC00', 0],
+          ['\uDC00\uD835', 0],
+          ['\uD835A', 0],
+          ['b\uD835\u00AD\uDC00', 1],
+          ['1\uD835', 1],
+          ['A\uDC00', 1],
+          ['e\u0301!\uD840', 3],
+          ['\uD840\uDC00\uDC00', 2],
+          ['\uFDFA\uD840\uD840\uDC00', 1],
+        ] as const) {
+          const rule = index === 0 ? 'NOT_START_CHARACTER' : 'NOT_IDENTIFIER_CHARACTER';
+          expect(read(each, broken)).toEqual({ rule, index });
+          expect(each.isValid(broken)).toBe(false);
+        }
+      }
     }
-    expect(() => casefold.parse('\uD835\u200C\uDC00')).toThrow(
-      "once normalized, '\uD835\uDC00' is not in NFKC_CASEFOLD form",
+    expect(() => parser('NFKC_CASEFOLD').parse('b\uD835\u200C\uDC00')).toThrow(
+      "'b\uD835\u200C\uDC00': U+D835 at index 1 cannot appear in an identifier",
     );
-    expect(read(casefold, '\uD840\u200C\uDC00')).toBe('\uD840\uDC00');
-    expect(read(casefold, '\uD835A')).toEqual({
-      rule: 'NOT_START_CHARACTER',
-      index: 0,
-      value: '\uD835a',
-    });
   });
 
-  it('refuses no well-formed text so', () => {
-    // The characters are those a form changes, and the marks, whose order it does: the ones that could
+  it('makes a value that is in the form of every well-formed text', () => {
+    // Why a parser gives no NOT_NORMALIZED, and does not ask. The characters are those a form changes, and the marks, whose order it does: the ones that could
     // leave a value out of its form.
     const characters: string[] = [];
     for (let codePoint = 0; codePoint <= 0x10ffff; codePoint++) {
@@ -162,8 +172,7 @@ describe('a parser of identifiers', () => {
           text += characters[random(characters.length)] ?? '';
         }
         const value = normalize(form, text);
-        if (!isNormalized(form, value))
-          expect(normalize(form, value), JSON.stringify(text)).toBe(value);
+        if (!isNormalized(form, value)) expect.fail(JSON.stringify(text));
       }
     }
   });
@@ -365,11 +374,17 @@ describe('the ways in', () => {
     const by = parser(form, { maxLength: 12 });
     const expected = (text: string): unknown => {
       let bytes = 0;
+      let units = 0;
+      let lone = -1;
       for (const character of text) {
         const codePoint = character.codePointAt(0) ?? 0;
+        if (lone < 0 && codePoint >= 0xd800 && codePoint <= 0xdfff) lone = units;
+        units += character.length;
         bytes += codePoint < 0x80 ? 1 : codePoint < 0x800 ? 2 : codePoint < 0x10000 ? 3 : 4;
       }
       if (bytes > 12) return TOO_LONG;
+      if (lone === 0) return { rule: 'NOT_START_CHARACTER', index: 0 };
+      if (lone > 0) return { rule: 'NOT_IDENTIFIER_CHARACTER', index: lone };
       const value = normalize(form, text);
       const violation = identifierViolation(by.options.profile, value);
       if (violation === undefined) return value;

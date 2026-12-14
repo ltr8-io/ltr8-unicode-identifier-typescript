@@ -1,11 +1,13 @@
 import {
-  identifierViolation,
+  loneSurrogateViolation,
   profileIncoherence,
   shapeViolation,
   type IdentifierProfile,
+  type Violation,
   type ViolationRule,
 } from './identifier-profile.js';
 import { normalize } from './normalization.js';
+import { isLongerThan, isShorterThan } from './utf8-length.js';
 
 /** A parser of one profile's identifiers: a text in, the identifier it is in the profile's form out. */
 
@@ -21,18 +23,16 @@ export type IdentifierConstraint = 'MIN_LENGTH' | 'MAX_LENGTH';
  */
 export interface IdentifierSyntaxRefusal {
   /**
-   * The rule broken: `EMPTY`, `NOT_NORMALIZED`, `NOT_START_CHARACTER`, `JOINER_OUT_OF_CONTEXT`,
-   * `MEDIAL_AFTER_MEDIAL`, `NOT_IDENTIFIER_CHARACTER` or `MEDIAL_AT_END`, and no other.
+   * The rule broken: `EMPTY`, `NOT_START_CHARACTER`, `JOINER_OUT_OF_CONTEXT`, `MEDIAL_AFTER_MEDIAL`,
+   * `NOT_IDENTIFIER_CHARACTER` or `MEDIAL_AT_END`, and no other.
    */
   readonly rule: ViolationRule;
-  /**
-   * A string index, what `codePointAt` takes. 0 for `EMPTY` and `NOT_NORMALIZED`, where a
-   * `Violation` has none.
-   */
+  /** A string index, what `codePointAt` takes. 0 for an empty text, where a `Violation` has none. */
   readonly index: number;
   /**
    * What the profile's form made of the text, where that is not the text: normalizing can move a
-   * character, and make one that the text does not hold. Absent where the text was in the form.
+   * character, and make one that the text does not hold. Absent where the text was in the form, and
+   * where it holds a lone surrogate, which is refused before the form is applied.
    */
   readonly value?: string;
 }
@@ -95,10 +95,14 @@ export interface IdentifierParserOptions {
 /**
  * Reads a text as an identifier of one profile. A text is judged in this order, and is refused for
  * the first that refuses it: its length against `minLength`, then against `maxLength`, before
- * anything else is asked of it; then what the profile's form makes of it, as `identifierViolation`
- * judges a text. The form is applied once, and a value that is not in it is refused as
- * `NOT_NORMALIZED`. Only a text that is not well formed makes one: a character that `NFKC_CASEFOLD`
- * removes from between two lone surrogates leaves them a pair.
+ * anything else is asked of it; then a lone surrogate, at the first; then what the profile's form
+ * makes of it, as `identifierViolation` judges a text.
+ *
+ * A text with a lone surrogate is not well formed, and is refused whatever the profile and its form
+ * would make of it: where `NFKC_CASEFOLD` removes a character from between two halves, they would
+ * become a pair that the text does not hold. It is refused in the text as it is given, as
+ * `NOT_START_CHARACTER` where it comes first and `NOT_IDENTIFIER_CHARACTER` after that. A well-formed
+ * text's value is in the form, so nothing is refused as `NOT_NORMALIZED`.
  *
  * A length is of the text as it is given, in bytes of UTF-8, which every port of this library
  * counts alike; a lone surrogate, which has no UTF-8, counts three. The value has no limit of its
@@ -146,6 +150,20 @@ interface Refused {
 }
 
 /**
+ * What a parser answers for `text`, which the profile's form made `value` and `violation` refuses.
+ * It is apart from the read of an ordinary name, which is faster without it.
+ */
+function judged(text: string, value: string, violation: Violation | undefined): string | Refused {
+  const lone = loneSurrogateViolation(text);
+  const found = lone ?? violation;
+  if (found === undefined) return value;
+  const { rule, index = 0, message } = found;
+  return lone !== undefined || value === text
+    ? { refusal: { rule, index }, message }
+    : { refusal: { rule, index, value }, message: `once normalized, ${message}` };
+}
+
+/**
  * The parser of `options.profile`'s identifiers. Make one once, and not for each read: what makes a
  * profile incoherent is asked here.
  *
@@ -169,25 +187,27 @@ export function identifierParser(options: IdentifierParserOptions): IdentifierPa
       `an incoherent identifier profile: ${problems.map((each) => each.message).join('; ')}`,
     );
   }
+  // Whether the profile admits a lone surrogate, which only one that adds it does.
+  const surrogateAdded = [profile.startAdd, profile.continueAdd, profile.medial].some((set) =>
+    set.some((each) => each >= 0xd800 && each <= 0xdfff),
+  );
+  const tooShort: Refused = {
+    refusal: { constraint: 'MIN_LENGTH' },
+    message: `the text is shorter than minLength, ${String(minLength)} bytes of UTF-8`,
+  };
+  const tooLong: Refused = {
+    refusal: { constraint: 'MAX_LENGTH' },
+    message: `the text is longer than maxLength, ${String(maxLength)} bytes of UTF-8`,
+  };
   const read = (text: string): string | Refused => {
-    const constraint = brokenLength(text, minLength, maxLength);
-    if (constraint !== undefined) {
-      const message =
-        constraint === 'MIN_LENGTH'
-          ? `the text is shorter than minLength, ${String(minLength)} bytes of UTF-8`
-          : `the text is longer than maxLength, ${String(maxLength)} bytes of UTF-8`;
-      return { refusal: { constraint }, message };
-    }
+    if (isShorterThan(text, 0, text.length, minLength)) return tooShort;
+    if (isLongerThan(text, 0, text.length, maxLength)) return tooLong;
     const value = normalize(profile.normalization, text);
-    // A value that is not in the form itself is of a text with a lone surrogate: NFKC_CASEFOLD removed
-    // a character between the two halves of a pair, and the character they make has a form of its own.
-    const violation =
-      value === text ? shapeViolation(profile, value) : identifierViolation(profile, value);
-    if (violation === undefined) return value;
-    const { rule, index = 0, message } = violation;
-    return value === text
-      ? { refusal: { rule, index }, message }
-      : { refusal: { rule, index, value }, message: `once normalized, ${message}` };
+    const violation = shapeViolation(profile, value);
+    // A lone surrogate is refused before anything else of the text, and is looked for only where there
+    // can be one: the profile refuses it in a text that the form did not change.
+    if (value === text && violation === undefined && !surrogateAdded) return value;
+    return judged(text, value, violation);
   };
   return Object.freeze<IdentifierParser>({
     options: Object.freeze({ profile, minLength, maxLength }),
@@ -225,31 +245,4 @@ function lengthOption(name: string, given: unknown, otherwise: number, least: nu
     );
   }
   return given;
-}
-
-/**
- * The length that refuses `text`, if one does. A UTF-16 unit is one byte of UTF-8 to three, a pair
- * being four of two, so most texts are told by their units alone, and no text is counted past
- * `maxLength`.
- */
-function brokenLength(
-  text: string,
-  minLength: number,
-  maxLength: number,
-): IdentifierConstraint | undefined {
-  const units = text.length;
-  if (units > maxLength) return 'MAX_LENGTH';
-  if (units >= minLength && 3 * units <= maxLength) return undefined;
-  let bytes = 0;
-  for (let i = 0; i < units && bytes <= maxLength; i++) {
-    const codePoint = text.codePointAt(i) ?? 0;
-    if (codePoint < 0x80) bytes += 1;
-    else if (codePoint < 0x800) bytes += 2;
-    else if (codePoint <= 0xffff) bytes += 3;
-    else {
-      bytes += 4;
-      i++;
-    }
-  }
-  return bytes < minLength ? 'MIN_LENGTH' : bytes > maxLength ? 'MAX_LENGTH' : undefined;
 }
