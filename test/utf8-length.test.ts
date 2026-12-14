@@ -50,4 +50,13 @@ describe('a length in bytes of UTF-8', () => {
       expect(isShorterThan(text, 0, 100, bytes + 1)).toBe(true);
     }
   });
+
+  it('is three for a surrogate beside a neighbour of the surrogates', () => {
+    for (const text of ['\uD7FF\uDC00', '\uD800\uE000', '\uDC00\uD800']) {
+      expect(isLongerThan(text, 0, 2, 6)).toBe(false);
+      expect(isLongerThan(text, 0, 2, 5)).toBe(true);
+      expect(isShorterThan(text, 0, 2, 6)).toBe(false);
+      expect(isShorterThan(text, 0, 2, 7)).toBe(true);
+    }
+  });
 });
