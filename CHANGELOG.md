@@ -3,7 +3,7 @@
 What each version of `@ltr8/unicode-identifier` changed. The versions are the project's, the same in
 every port.
 
-## 1.1.0 - not released
+## Unreleased
 
 - **Name two more versions where your code names each one.** The type `UnicodeVersion` gains
   `'15.0'` and `'15.1'`, so a `Record<UnicodeVersion, ...>`, or a `switch` that must cover the type,
