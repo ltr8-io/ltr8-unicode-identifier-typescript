@@ -203,10 +203,12 @@ A refusal is one of two kinds, neither a kind of the other:
 
 - **The text is no identifier of the profile.** `parse` throws an `IdentifierSyntaxError` and
   `refusal` answers a record, each with a `rule`, an `index` and, sometimes, a `value`. The rule is
-  `'EMPTY'`, `'NOT_START_CHARACTER'`, `'JOINER_OUT_OF_CONTEXT'`, `'MEDIAL_AFTER_MEDIAL'`,
-  `'NOT_IDENTIFIER_CHARACTER'` or `'MEDIAL_AT_END'`. `value` is what the form made of the text,
-  where that is not the text. `index` is the character refused, in the value where there is one, and
-  in the text otherwise.
+  `'EMPTY'`, `'NOT_NORMALIZED'`, `'NOT_START_CHARACTER'`, `'JOINER_OUT_OF_CONTEXT'`,
+  `'MEDIAL_AFTER_MEDIAL'`, `'NOT_IDENTIFIER_CHARACTER'` or `'MEDIAL_AT_END'`. `'NOT_NORMALIZED'` is
+  of a text that is not well formed, whose two lone surrogates became a pair where `NFKC_CASEFOLD`
+  removed a character from between them. `value` is what the form made of the text, where that is
+  not the text. `index` is the character refused, in the value where there is one, and in the text
+  otherwise.
 - **The parser declines the text's length**, and has judged nothing else of it. `parse` throws an
   `IdentifierConstraintError` and `refusal` answers a record, each with a `constraint`,
   `'MIN_LENGTH'` or `'MAX_LENGTH'`.

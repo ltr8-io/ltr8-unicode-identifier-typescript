@@ -1,4 +1,5 @@
 import {
+  identifierViolation,
   profileIncoherence,
   shapeViolation,
   type IdentifierProfile,
@@ -20,11 +21,14 @@ export type IdentifierConstraint = 'MIN_LENGTH' | 'MAX_LENGTH';
  */
 export interface IdentifierSyntaxRefusal {
   /**
-   * The rule broken: `EMPTY`, `NOT_START_CHARACTER`, `JOINER_OUT_OF_CONTEXT`, `MEDIAL_AFTER_MEDIAL`,
-   * `NOT_IDENTIFIER_CHARACTER` or `MEDIAL_AT_END`, and no other.
+   * The rule broken: `EMPTY`, `NOT_NORMALIZED`, `NOT_START_CHARACTER`, `JOINER_OUT_OF_CONTEXT`,
+   * `MEDIAL_AFTER_MEDIAL`, `NOT_IDENTIFIER_CHARACTER` or `MEDIAL_AT_END`, and no other.
    */
   readonly rule: ViolationRule;
-  /** A string index, what `codePointAt` takes. 0 for an empty text, where a `Violation` has none. */
+  /**
+   * A string index, what `codePointAt` takes. 0 for `EMPTY` and `NOT_NORMALIZED`, where a
+   * `Violation` has none.
+   */
   readonly index: number;
   /**
    * What the profile's form made of the text, where that is not the text: normalizing can move a
@@ -92,7 +96,9 @@ export interface IdentifierParserOptions {
  * Reads a text as an identifier of one profile. A text is judged in this order, and is refused for
  * the first that refuses it: its length against `minLength`, then against `maxLength`, before
  * anything else is asked of it; then what the profile's form makes of it, as `identifierViolation`
- * judges a text. Every text has each form, so normalizing refuses nothing.
+ * judges a text. The form is applied once, and a value that is not in it is refused as
+ * `NOT_NORMALIZED`. Only a text that is not well formed makes one: a character that `NFKC_CASEFOLD`
+ * removes from between two lone surrogates leaves them a pair.
  *
  * A length is of the text as it is given, in bytes of UTF-8, which every port of this library
  * counts alike; a lone surrogate, which has no UTF-8, counts three. The value has no limit of its
@@ -172,8 +178,11 @@ export function identifierParser(options: IdentifierParserOptions): IdentifierPa
           : `the text is longer than maxLength, ${String(maxLength)} bytes of UTF-8`;
       return { refusal: { constraint }, message };
     }
-    const value = inForm(profile, text);
-    const violation = shapeViolation(profile, value);
+    const value = normalize(profile.normalization, text);
+    // A value that is not in the form itself is of a text with a lone surrogate: NFKC_CASEFOLD removed
+    // a character between the two halves of a pair, and the character they make has a form of its own.
+    const violation =
+      value === text ? shapeViolation(profile, value) : identifierViolation(profile, value);
     if (violation === undefined) return value;
     const { rule, index = 0, message } = violation;
     return value === text
@@ -243,19 +252,4 @@ function brokenLength(
     }
   }
   return bytes < minLength ? 'MIN_LENGTH' : bytes > maxLength ? 'MAX_LENGTH' : undefined;
-}
-
-/**
- * `text` in `profile`'s form. `NFKC_CASEFOLD` removes characters, and one that stood between the two
- * halves of a pair leaves a character with a form of its own, so the form is applied until it
- * changes nothing. No other text needs a second time.
- */
-function inForm(profile: IdentifierProfile, text: string): string {
-  let given = text;
-  let value = normalize(profile.normalization, given);
-  while (value !== given && /\p{Surrogate}/u.test(given)) {
-    given = value;
-    value = normalize(profile.normalization, given);
-  }
-  return value;
 }

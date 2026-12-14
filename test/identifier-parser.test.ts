@@ -17,6 +17,15 @@ function cp(...points: number[]): string {
   return String.fromCodePoint(...points);
 }
 
+/** Whole numbers below the one asked for, the same in every run. */
+function randomFrom(seed: number): (below: number) => number {
+  let state = seed;
+  return (below) => {
+    state = (state * 48_271) % 2_147_483_647;
+    return state % below;
+  };
+}
+
 const FORMS: readonly Normalization[] = [
   'NONE',
   'NFC',
@@ -106,20 +115,57 @@ describe('a parser of identifiers', () => {
     expect(value?.charAt(4)).toBe(' ');
   });
 
-  it('reads the halves of a pair that the form joins as their character', () => {
-    // Removing U+200C joins the halves of U+1D400, whose form is `a`, and then those of U+E0001,
-    // which the form removes as well.
+  it('refuses a value that is not in the form', () => {
+    // Removing U+200C joins the halves of U+1D400, whose form is `a`. A character that the form
+    // removes as well, U+E0001, and one that is its own form, U+20000, are beside it.
     const casefold = parser('NFKC_CASEFOLD');
-    const split = '\uD835\u200C\uDC00';
-    expect(normalize('NFKC_CASEFOLD', split)).toBe('\uD835\uDC00');
-    for (const text of [split, '\uD835\uDB40\u200C\uDC01\uDC00']) {
-      expect(read(casefold, text)).toBe('a');
+    for (const [broken, value] of [
+      ['\uD835\u200C\uDC00', '\uD835\uDC00'],
+      ['b\uD835\u00AD\uDC00', 'b\uD835\uDC00'],
+      ['\uDB40\u200C\uDC01', '\uDB40\uDC01'],
+      ['\uD835\uDB40\u200C\uDC01\uDC00', '\uD835\uDB40\uDC01\uDC00'],
+    ] as const) {
+      expect(read(casefold, broken)).toEqual({ rule: 'NOT_NORMALIZED', index: 0, value });
+      expect(casefold.isValid(broken)).toBe(false);
     }
+    expect(() => casefold.parse('\uD835\u200C\uDC00')).toThrow(
+      "once normalized, '\uD835\uDC00' is not in NFKC_CASEFOLD form",
+    );
+    expect(read(casefold, '\uD840\u200C\uDC00')).toBe('\uD840\uDC00');
     expect(read(casefold, '\uD835A')).toEqual({
       rule: 'NOT_START_CHARACTER',
       index: 0,
       value: '\uD835a',
     });
+  });
+
+  it('refuses no well-formed text so', () => {
+    // The characters are those a form changes, and the marks, whose order it does: the ones that could
+    // leave a value out of its form.
+    const characters: string[] = [];
+    for (let codePoint = 0; codePoint <= 0x10ffff; codePoint++) {
+      const character = cp(codePoint);
+      if (/\p{Surrogate}/u.test(character)) continue;
+      if (
+        /\p{Mn}/u.test(character) ||
+        !isNormalized('NFKC_CASEFOLD', character) ||
+        !isNormalized('NFD', character)
+      ) {
+        characters.push(character);
+      }
+    }
+    const random = randomFrom(31);
+    for (const form of FORMS) {
+      for (let i = 0; i < 50_000; i++) {
+        let text = '';
+        for (let length = 1 + random(6); length > 0; length--) {
+          text += characters[random(characters.length)] ?? '';
+        }
+        const value = normalize(form, text);
+        if (!isNormalized(form, value))
+          expect(normalize(form, value), JSON.stringify(text)).toBe(value);
+      }
+    }
   });
 });
 
@@ -317,8 +363,6 @@ describe('the ways in', () => {
 
   it.each(FORMS)('agree with the violation of the normalized text, %s', (form) => {
     const by = parser(form, { maxLength: 12 });
-    const inForm = (text: string): string =>
-      isNormalized(form, text) ? text : inForm(normalize(form, text));
     const expected = (text: string): unknown => {
       let bytes = 0;
       for (const character of text) {
@@ -326,7 +370,7 @@ describe('the ways in', () => {
         bytes += codePoint < 0x80 ? 1 : codePoint < 0x800 ? 2 : codePoint < 0x10000 ? 3 : 4;
       }
       if (bytes > 12) return TOO_LONG;
-      const value = inForm(text);
+      const value = normalize(form, text);
       const violation = identifierViolation(by.options.profile, value);
       if (violation === undefined) return value;
       const { rule, index = 0 } = violation;
@@ -354,11 +398,7 @@ describe('the ways in', () => {
       'abZ1-$e' +
       cp(0x301, 0x316, 0x1100, 0x1161, 0xe9, 0xfb01, 0xfdfa, 0x200c, 0x200d, 0x628, 0x915, 0x94d) +
       cp(0xad, 0x430, 0x1d400, 0x20000);
-    let seed = 30;
-    const random = (below: number): number => {
-      seed = (seed * 48_271) % 2_147_483_647;
-      return seed % below;
-    };
+    const random = randomFrom(30);
     for (let i = 0; i < 50_000; i++) {
       let text = '';
       for (let length = random(9); length > 0; length--) {
