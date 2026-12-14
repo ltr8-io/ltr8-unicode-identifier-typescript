@@ -1,12 +1,14 @@
 import {
-  hostUnicodeVersion,
   IdentifierConstraintError,
   type IdentifierParser,
   identifierParser,
+  type IdentifierBase,
   type IdentifierProfileDeclaration,
   type IdentifierRefusal,
   identifierProfile,
   IdentifierSyntaxError,
+  isXidContinue,
+  type Normalization,
 } from '../../src/index.js';
 import {
   codePointIndex,
@@ -77,9 +79,8 @@ export const LACKS_ON_15_0: Declarations = {
   [JOINERS_CAPABILITY]: 'the host has a joiner in no identifier property',
 };
 
-/** What it lacks on this host. */
-export const LACKS_HERE: Declarations =
-  hostUnicodeVersion().version === '15.0' ? LACKS_ON_15_0 : LACKS;
+/** What it lacks on this host, which is asked for the property itself. */
+export const LACKS_HERE: Declarations = isXidContinue(0x200c) ? LACKS : LACKS_ON_15_0;
 
 const PROFILE_OPTIONS: Readonly<Record<string, keyof IdentifierProfileDeclaration>> = {
   start_base: 'start',
@@ -91,13 +92,41 @@ const PROFILE_OPTIONS: Readonly<Record<string, keyof IdentifierProfileDeclaratio
   normalization: 'normalization',
 };
 
+const BASES: readonly IdentifierBase[] = ['XID', 'ID', 'ASCII', 'NONE'];
+const FORMS: readonly Normalization[] = [
+  'NONE',
+  'NFC',
+  'NFD',
+  'NFKC',
+  'NFKD',
+  'NFKC_CASEFOLD',
+  'ASCII_CASEFOLD',
+];
+
+/** The names that an option takes, for one that takes a name. */
+const NAMES: Readonly<Record<string, readonly string[]>> = {
+  start_base: BASES,
+  continue_base: BASES,
+  normalization: FORMS,
+};
+
+/**
+ * The parser of a case's options. The library refuses a name that is none with the `RangeError` it
+ * refuses an incoherent profile with, so a name is held to the library's own first: one that is
+ * none is a fault of the case, and a `TypeError`.
+ */
 function parserOf(c: HubCase): IdentifierParser {
   const declaration: Partial<Record<keyof IdentifierProfileDeclaration, Json>> = {};
   const lengths: { minLength?: number; maxLength?: number } = {};
   for (const [name, value] of Object.entries(c.options ?? {})) {
     const option = PROFILE_OPTIONS[name];
-    if (option !== undefined) declaration[option] = value;
-    else if (typeof value !== 'number') throw new TypeError(`the option ${name} is no integer`);
+    if (option !== undefined) {
+      if (typeof value !== 'string') throw new TypeError(`the option ${name} is no text`);
+      if (NAMES[name]?.includes(value) === false) {
+        throw new TypeError(`the option ${name} has no value ${value}`);
+      }
+      declaration[option] = value;
+    } else if (typeof value !== 'number') throw new TypeError(`the option ${name} is no integer`);
     else if (name === 'min_length') lengths.minLength = value;
     else if (name === 'max_length') lengths.maxLength = value;
     else throw new TypeError(`the option ${name} is not read`);

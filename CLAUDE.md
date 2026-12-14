@@ -119,13 +119,14 @@ the hub's comparison is what runs the library on hosts of the two.
 without `.references/`, so run the fetch script before trusting a green run.
 
 `test/hub/identifier.test.ts` asks every stated case of each of a parser's ways in, through
-`test/hub/suite.ts`, the reader every ltr8 library's TypeScript shares, which is written to the
-contract in the `README.md` of the cases. It skips those that a capability this port lacks marks, as
-the hub's `docs/differences.md` declares: `octets`, and `joiners` on a host of Unicode 15.0. It
-asserts how many it ran and skipped, and `planted.test.ts` beside it that a wrong answer fails. It
-never skips the suite: without the cases, or with a checkout at another commit than the pin, it fails
-and says to run the script. Moving the pin changes the counts where it brings new cases. Where a
-case and this library differ, the standards say which is right, and the case is never changed here.
+`test/hub/suite.ts`, this port's copy, with changes of its own, of the reader that the ltr8
+libraries with cases of this format share. It is written to the contract in the `README.md` of the
+cases. It skips those that a capability this port lacks marks, as the hub's `docs/differences.md`
+declares: `octets`, and `joiners` on a host of Unicode 15.0. It asserts how many it ran and skipped,
+and `planted.test.ts` beside it that a wrong answer fails. It never skips the suite: without the
+cases, or with a checkout at another commit than the pin, it fails and says to run the script.
+Moving the pin changes the counts where it brings new cases. Where a case and this library differ,
+the standards say which is right, and the case is never changed here.
 
 Packing builds first (`prepack`), so an archive made by `npm pack` or any publish holds the source
 at hand, never a `dist/` left from an earlier build.

@@ -1,6 +1,6 @@
 /**
- * The reader of a hub's stated cases, its `conformance/cases/`, as every ltr8 library's TypeScript
- * reads them.
+ * The reader of a hub's stated cases, its `conformance/cases/`. It is this port's copy, with changes
+ * of its own, of the reader that the ltr8 libraries with cases of this format share.
  *
  * The contract is the section each hub's `conformance/cases/README.md` holds between its
  * `common` markers. This file is that section and nothing of any one library: it finds the hub's

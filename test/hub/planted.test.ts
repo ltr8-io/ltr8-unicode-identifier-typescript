@@ -16,6 +16,7 @@ import {
 import {
   capabilitiesOf,
   type Declarations,
+  type Failure,
   fileText,
   type HubCase,
   hubCases,
@@ -110,7 +111,23 @@ describe('a wrong answer', () => {
       }
     }
     expect(held).toEqual([]);
-    expect(judged).toBeGreaterThan(3 * 1230);
+    expect(judged).toBeGreaterThan(3 * 1318);
+  });
+
+  it('is one that takes a name that is none for a refusal of the options', () => {
+    const named = (options: Readonly<Record<string, Json>>): readonly Failure[] =>
+      judgeFile(
+        {
+          name: 'x.json',
+          cases: [{ id: 'x.1', format: 'identifier', options, refused: { options: true } }],
+          faults: [],
+        },
+        judgeIdentifier,
+      );
+    expect(named({ start_base: 'NONE', continue_base: 'NONE' })).toEqual([]);
+    for (const option of ['start_base', 'continue_base', 'normalization']) {
+      expect(named({ [option]: 'FOO' }), option).toHaveLength(1);
+    }
   });
 
   it('planted in a copy of the suite fails its case and no other', () => {
@@ -158,9 +175,9 @@ describe('the capabilities', () => {
   it('mark 39 cases of octets, and 107 more of joiners on a host of Unicode 15.0', () => {
     const suite = hubCases(HUB);
     const later = run(suite, LACKS);
-    expect([later.run, later.skipped, later.idle]).toEqual([1337, 39, []]);
+    expect([later.run, later.skipped, later.idle]).toEqual([1425, 39, []]);
     const oldest = run(suite, LACKS_ON_15_0);
-    expect([oldest.run, oldest.skipped, oldest.idle]).toEqual([1230, 146, []]);
+    expect([oldest.run, oldest.skipped, oldest.idle]).toEqual([1318, 146, []]);
     expect(oldest.failures).toEqual([]);
     const joiners = run(suite, { [JOINERS_CAPABILITY]: 'alone' });
     expect(joiners.skipped).toBe(107);
