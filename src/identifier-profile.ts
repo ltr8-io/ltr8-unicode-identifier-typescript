@@ -247,7 +247,10 @@ export type ViolationRule =
 
 /**
  * Why a text is not a name, or a profile not a profile. `rule`, `index` and `codePoint` are the
- * contract a caller routes on; `message` is for a person to read, and its wording is not.
+ * contract a caller routes on; `message` is for a person to read, and its wording is not. A
+ * violation of a text holds nothing of it but the code point at fault: its message states the rule
+ * and the index, and is safe to log. A caller that shows the text quotes it itself, with
+ * `@ltr8/unicode-units`' `quote`.
  */
 export interface Violation {
   readonly rule: ViolationRule;
@@ -275,22 +278,15 @@ function byHost(base: IdentifierBase, codePoint: number): string {
 }
 
 /**
- * Names the code point at fault rather than printing it, much of what a profile refuses being
- * invisible, and quotes the text by ltr8-unicode-units' quotation, which escapes what would not show
- * and is the same in every port.
+ * States where the character at fault stands and nothing of the text, so that a message is safe to
+ * log whatever the text held.
  */
-function at(
-  rule: ViolationRule,
-  text: string,
-  codePoint: number,
-  index: number,
-  why: string,
-): Violation {
+function at(rule: ViolationRule, codePoint: number, index: number, why: string): Violation {
   return {
     rule,
     index,
     codePoint,
-    message: `${quote(text)}: U+${hex(codePoint)} at index ${String(index)}${why}`,
+    message: `the character at index ${String(index)}${why}`,
   };
 }
 
@@ -347,7 +343,7 @@ export function identifierViolation(
   if (text.length > 0 && !isNormalized(profile.normalization, text)) {
     return {
       rule: 'NOT_NORMALIZED',
-      message: `${quote(text)} is not in ${profile.normalization} form`,
+      message: `the text is not in ${profile.normalization} form`,
     };
   }
   return shapeViolation(profile, text);
@@ -363,7 +359,6 @@ export function shapeViolation(profile: IdentifierProfile, text: string): Violat
   if (!profileStart(profile, first)) {
     return at(
       'NOT_START_CHARACTER',
-      text,
       first,
       0,
       ` cannot start an identifier${whyNotStart(profile, first)}${byHost(profile.startBase, first)}`,
@@ -377,7 +372,6 @@ export function shapeViolation(profile: IdentifierProfile, text: string): Violat
       if ((codePoint === ZWNJ || codePoint === ZWJ) && !joinerPermitted(text, i)) {
         return at(
           'JOINER_OUT_OF_CONTEXT',
-          text,
           codePoint,
           i,
           ' is a join control outside the contexts UTS #39 §3.1.1.1 permits -- it has no ' +
@@ -387,13 +381,12 @@ export function shapeViolation(profile: IdentifierProfile, text: string): Violat
       afterMedial = false;
     } else if (has(profile.medial, codePoint)) {
       if (afterMedial) {
-        return at('MEDIAL_AFTER_MEDIAL', text, codePoint, i, ' follows another medial character');
+        return at('MEDIAL_AFTER_MEDIAL', codePoint, i, ' follows another medial character');
       }
       afterMedial = true;
     } else {
       return at(
         'NOT_IDENTIFIER_CHARACTER',
-        text,
         codePoint,
         i,
         ` cannot appear in an identifier${byHost(profile.continueBase, codePoint)}`,
@@ -405,7 +398,6 @@ export function shapeViolation(profile: IdentifierProfile, text: string): Violat
   if (afterMedial) {
     return at(
       'MEDIAL_AT_END',
-      text,
       text.codePointAt(last) ?? 0,
       last,
       ' is a medial character and cannot end an identifier',
@@ -423,8 +415,8 @@ export function loneSurrogateViolation(text: string): Violation | undefined {
   if (index < 0) return undefined;
   const codePoint = text.charCodeAt(index);
   return index === 0
-    ? at('NOT_START_CHARACTER', text, codePoint, index, ' cannot start an identifier')
-    : at('NOT_IDENTIFIER_CHARACTER', text, codePoint, index, ' cannot appear in an identifier');
+    ? at('NOT_START_CHARACTER', codePoint, index, ' cannot start an identifier')
+    : at('NOT_IDENTIFIER_CHARACTER', codePoint, index, ' cannot appear in an identifier');
 }
 
 /**
@@ -586,7 +578,6 @@ export function restrictedCharacterBy(
     ? undefined
     : at(
         'RESTRICTED_CHARACTER',
-        text,
         text.codePointAt(index) ?? 0,
         index,
         ' is Identifier_Status=Restricted (UTS #39)',

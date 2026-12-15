@@ -333,11 +333,13 @@ describe('the restricted-character rule', () => {
     const breve = `a${cp(0x114)}`;
     expect(sixteen.restrictedCharacter(breve, PROFILE)).toBeUndefined();
     const restricted = seventeen.restrictedCharacter(breve, PROFILE);
-    expect(restricted?.message).toContain('U+0114');
+    expect(restricted?.message).toBe(
+      'the character at index 1 is Identifier_Status=Restricted (UTS #39)',
+    );
     expect(restricted?.rule).toBe('RESTRICTED_CHARACTER');
     expect(restricted?.index).toBe(1);
     expect(restricted?.codePoint).toBe(0x114);
-    expect(sixteen.restrictedCharacter('a$', PROFILE)?.message).toContain('U+0024');
+    expect(sixteen.restrictedCharacter('a$', PROFILE)?.codePoint).toBe(0x24);
     expect(sixteen.restrictedCharacter('a$', dollar)).toBeUndefined();
     // A joiner is the grammar's, and passed over.
     expect(sixteen.restrictedCharacter(`a${cp(0x200d)}b`, PROFILE)).toBeUndefined();
