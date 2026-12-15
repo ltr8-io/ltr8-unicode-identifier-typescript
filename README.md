@@ -42,7 +42,7 @@ identifier character on a host that does not carry that version, and a refusal t
 decided names the version that judged:
 
 ```
-"𞛀": U+1E6C0 at index 0 cannot start an identifier -- Unicode 16.0, the version of this host's character data, does not assign it
+the character at index 0 cannot start an identifier -- Unicode 16.0, the version of this host's character data, does not assign it
 ```
 
 That message is the point. Two hosts on different Unicode versions can disagree about a name, and
@@ -75,7 +75,7 @@ Each is generated from the Unicode data files, byte for byte as unicode.org serv
   tables and the host's older properties, and a report names the data `Unicode before 15.0`, but
   what it answers there is not promised.
 - One dependency, `@ltr8/unicode-units`, of the same family, which counts a text in code points
-  and quotes a refused one. Nothing outside the family.
+  and quotes a profile's added characters where a message names them. Nothing outside the family.
 - ESM and CommonJS builds, with type declarations for each.
 
 ```
@@ -102,7 +102,7 @@ refused?.rule; // 'NOT_START_CHARACTER'
 refused?.index; // 0
 refused?.codePoint; // 0x32, the digit 2
 refused?.message;
-// "2nd_place": U+0032 at index 0 cannot start an identifier -- its Start characters are XID_Start and "_"
+// the character at index 0 cannot start an identifier -- its Start characters are XID_Start and "_"
 ```
 
 `identifierViolation` judges a name as it stands. A parser takes the name as it was written, puts it
@@ -151,8 +151,9 @@ built is a record of `startBase`, `continueBase`, the four sets as sorted code p
 
 `identifierViolation(profile, text)` returns the `Violation` or `undefined`. A violation carries
 its `rule`, the string `index` and `codePoint` where there is one, and a `message` a person can
-read. The text is judged in the profile's form and is never normalized for the caller: text not in
-the form is `NOT_NORMALIZED`, so the name stored is the name compared.
+read, which states the rule and the index and holds nothing of the text. The text is judged in the
+profile's form and is never normalized for the caller: text not in the form is `NOT_NORMALIZED`,
+so the name stored is the name compared.
 
 ```ts
 const header = identifierProfile({
@@ -164,7 +165,7 @@ const header = identifierProfile({
 identifierViolation(header, 'content-type'); // undefined
 identifierViolation(header, 'content--type');
 // { rule: 'MEDIAL_AFTER_MEDIAL', index: 8, codePoint: 45,
-//   message: '"content--type": U+002D at index 8 follows another medial character' }
+//   message: 'the character at index 8 follows another medial character' }
 ```
 
 `identifierEnd(profile, text, from)` is where the name that starts at an index ends, for a
@@ -206,22 +207,28 @@ A refusal is one of two kinds, neither a kind of the other:
   `refusal` answers a record, each with a `rule`, an `index` and, sometimes, a `value`. The rule is
   `'EMPTY'`, `'NOT_START_CHARACTER'`, `'JOINER_OUT_OF_CONTEXT'`, `'MEDIAL_AFTER_MEDIAL'`,
   `'NOT_IDENTIFIER_CHARACTER'` or `'MEDIAL_AT_END'`. `value` is what the form made of the text,
-  where that is not the text. `index` is the character refused, in the value where there is one, and
-  in the text otherwise. A lone surrogate is refused before anything else of the text, whatever the
-  form would make of it. A minor version may add a rule; a caller that matches every rule keeps a
-  default case.
+  where that is not the text, and is the one member of a refusal made of the text: the hub's stated
+  cases compare it in every port. `index` is the character refused, in the value where there is
+  one, and in the text otherwise. A lone surrogate is refused before anything else of the text,
+  whatever the form would make of it. A minor version may add a rule; a caller that matches every
+  rule keeps a default case.
 - **The parser declines the text's length**, and has judged nothing else of it. `parse` throws an
   `IdentifierConstraintError` and `refusal` answers a record, each with a `constraint`,
   `'MIN_LENGTH'` or `'MAX_LENGTH'`. A minor version may add a constraint; a caller that matches
   every constraint keeps a default case.
 
+A refusal holds nothing else of the text. A message states the rule and the index, or the limit,
+and no error has a cause, so either is safe to log. A caller that shows the text quotes it itself:
+
 ```ts
+import { quote } from '@ltr8/unicode-units';
+
 const refusal = parser.refusal('a--b');
 if (refusal !== undefined) {
-  if ('rule' in refusal) console.log(refusal.rule, refusal.value ?? 'a--b', refusal.index);
+  if ('rule' in refusal) console.log(refusal.rule, quote(refusal.value ?? 'a--b'), refusal.index);
   else console.log(refusal.constraint);
 }
-// NOT_IDENTIFIER_CHARACTER a--b 1
+// NOT_IDENTIFIER_CHARACTER "a--b" 1
 ```
 
 **A length is in code points**, of the text as it is given, so that every port of the library
@@ -369,6 +376,11 @@ That is the whole of it. The tables, their encoding and the resolution of script
   that is none the library names, an incoherent profile, a length no parser can have, an index
   outside the text. A value misspelled is refused and never read as another. To a parser, a length
   that is no number, or a text that is no string given to `parse` or `refusal`, is a `TypeError`.
+- **A refusal holds nothing of the input**, but a violation's `codePoint` and a parser's `value`.
+  A message states the rule and the index, or a limit, and names no character of the text, and no
+  error has a cause, so a refusal is safe to log. What a caller gave, a profile's characters and
+  a wrong argument, may be stated. A caller that shows its text quotes it with
+  `@ltr8/unicode-units`' `quote`.
 - **Nothing is refused for you, but by a parser's `parse`.** It throws one of the library's two
   error classes. Everywhere else a violation or a refusal is a value returned. Which profile, form
   and level apply, and what to do with a refusal, are the caller's policy.
@@ -390,8 +402,8 @@ That is the whole of it. The tables, their encoding and the resolution of script
   `Unicode` answer as methods are functions taking the profile, or members of a `Unicode`.
 - A parser reads a whole text, where the Java's also reads a range of one, and answers a refusal as
   a record, where the Java's calls a function of the caller's. Its message for a character that
-  cannot start a name says why, and which Unicode version judged, where the Java's names the
-  character alone.
+  cannot start a name says why and which Unicode version judged, and names no character of the
+  text, where the Java's names the character at fault and says no more.
 - An absent answer is `undefined` where the Java's is `Optional.empty`, and a violation with no
   place has no `index` where the Java's is `-1`.
 - A script is its Unicode Character Database name as a string, JavaScript having no

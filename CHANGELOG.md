@@ -5,6 +5,19 @@ every port.
 
 ## Unreleased
 
+- **Read a refusal's rule and index, not its message, and quote the text yourself.** A refusal
+  holds nothing of the text, and is safe to log: a message states the rule and the index, or the
+  limit, where 1.0.1's began with the text in single quotes and named the character at fault
+  `U+XXXX`. So `identifierViolation(names, '2nd_place').message` is
+  `the character at index 0 cannot start an identifier -- its Start characters are XID_Start and "_"`,
+  where it was
+  `'2nd_place': U+0032 at index 0 cannot start an identifier -- its Start characters are XID_Start and '_'`,
+  and a text not in the form is `the text is not in NFC form`. A caller that shows the text quotes
+  it with `@ltr8/unicode-units`' `quote`, and one that names the character reads the violation's
+  `codePoint`. A profile's added characters, which are the caller's, are still named, quoted by
+  that quotation, in double quotes where they were in single. No field is removed: a violation's
+  `rule`, `index` and `codePoint` do not change, nor a parser refusal's `value`
+  ([#55](https://github.com/ltr8-io/ltr8-unicode-identifier/issues/55)).
 - **Name two more versions where your code names each one.** The type `UnicodeVersion` gains
   `'15.0'` and `'15.1'`, so a `Record<UnicodeVersion, ...>`, or a `switch` that must cover the type,
   does not compile until it has both. `UNICODE_VERSIONS` begins at `'15.0'`, where it began at
@@ -21,17 +34,9 @@ every port.
   and `refusal` answers the same as a record with no error made. No existing function changes, and
   none has a limit on a length ([#30](https://github.com/ltr8-io/ltr8-unicode-identifier/issues/30),
   [#55](https://github.com/ltr8-io/ltr8-unicode-identifier/issues/55)).
-- Changed: a message quotes the text it refuses by the quotation of `@ltr8/unicode-units`, the
-  family's one rule: in double quotes where it was in single, at most its first 40 code points and
-  then `...`, where it was whole, and with each control, separator, lone surrogate and invisible
-  character escaped as `\uXXXX` by a frozen set, the Hangul fillers among them, where it was written
-  as it is. So `identifierViolation(names, '2nd_place').message` begins `"2nd_place": U+0032`, where
-  it began `'2nd_place': U+0032`, and a profile's added Start characters that a message names are
-  quoted alike. A violation's `rule`, `index` and `codePoint` do not change
-  ([#55](https://github.com/ltr8-io/ltr8-unicode-identifier/issues/55)).
 - Changed: the package depends on `@ltr8/unicode-units`, the ltr8 library of a text's units, which
-  counts a parser's lengths and quotes a refused text. It depends on nothing outside the family
-  ([#55](https://github.com/ltr8-io/ltr8-unicode-identifier/issues/55)).
+  counts a parser's lengths and quotes a profile's added characters. It depends on nothing outside
+  the family ([#55](https://github.com/ltr8-io/ltr8-unicode-identifier/issues/55)).
 - Changed: on a host of Unicode 15.0 or 15.1, `unicodeRuntime` answers as that version does, and a
   report names it. It answered from 16.0's tables, and a report said `Unicode before 16.0`. No
   supported Node is such a host; a browser may be

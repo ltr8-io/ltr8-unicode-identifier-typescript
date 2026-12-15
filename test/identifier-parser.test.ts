@@ -145,7 +145,7 @@ describe('a parser of identifiers', () => {
       }
     }
     expect(() => parser('NFKC_CASEFOLD').parse('b\uD835\u200C\uDC00')).toThrow(
-      '"b\\uD835\\u200C\\uDC00": U+D835 at index 1 cannot appear in an identifier',
+      /^the character at index 1 cannot appear in an identifier$/,
     );
   });
 
@@ -359,16 +359,21 @@ describe('the ways in', () => {
   });
 
   it('word a refusal for a person', () => {
-    // The words may change. That they name the character, where it is, and the unit of a length may not.
+    // The words may change. That they say where the character is, whether in the text or in the
+    // value, and the unit of a length, and nothing of the text, may not.
     const by = parser('NFC', { minLength: 2, maxLength: 4 });
     expect(() => by.parse('a--')).toThrow(
-      '"a--": U+002D at index 2 follows another medial character',
+      /^the character at index 2 follows another medial character$/,
     );
     expect(() => by.parse(`${E_AND_ACUTE}-`)).toThrow(
-      `once normalized, "${E_ACUTE}-": U+002D at index 1 is a medial character`,
+      expect.objectContaining({
+        message:
+          'once normalized, the character at index 1 is a medial character and cannot end an ' +
+          'identifier',
+      }),
     );
-    expect(() => by.parse('a')).toThrow('the text is shorter than minLength, 2 code points');
-    expect(() => by.parse('abcde')).toThrow('the text is longer than maxLength, 4 code points');
+    expect(() => by.parse('a')).toThrow(/^the text is shorter than minLength, 2 code points$/);
+    expect(() => by.parse('abcde')).toThrow(/^the text is longer than maxLength, 4 code points$/);
   });
 
   it('refuse what is not a string', () => {

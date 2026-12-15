@@ -35,7 +35,8 @@ export interface IdentifierSyntaxRefusal {
   /**
    * What the profile's form made of the text, where that is not the text: normalizing can move a
    * character, and make one that the text does not hold. Absent where the text was in the form, and
-   * where it holds a lone surrogate, which is refused before the form is applied.
+   * where it holds a lone surrogate, which is refused before the form is applied. It is the one
+   * member of a refusal made of the text, which the hub's stated cases compare in every port.
    */
   readonly value?: string;
 }
@@ -54,7 +55,9 @@ export type IdentifierRefusal = IdentifierSyntaxRefusal | IdentifierConstraintRe
 /**
  * Thrown by a parser's `parse` for a text that is no identifier of its profile. `rule`, `index` and
  * `value` are those of an {@link IdentifierSyntaxRefusal} and the contract a caller routes on; the
- * message is for a person to read, and may change.
+ * message is for a person to read, and may change. The message states the rule and the index and
+ * holds nothing of the text, and the error has no cause: a caller that shows the text quotes it
+ * itself, with `@ltr8/unicode-units`' `quote`. `value` is the one member made of the text.
  */
 export class IdentifierSyntaxError extends SyntaxError {
   override readonly name = 'IdentifierSyntaxError';
@@ -73,7 +76,8 @@ export class IdentifierSyntaxError extends SyntaxError {
 
 /**
  * Thrown by a parser's `parse` for a text whose length it declines. It says nothing of what the text
- * holds, which was not judged, and so is no {@link IdentifierSyntaxError}, nor one of these.
+ * holds, which was not judged, and so is no {@link IdentifierSyntaxError}, nor one of these. Its
+ * message states the limit, and the error has no cause.
  */
 export class IdentifierConstraintError extends RangeError {
   override readonly name = 'IdentifierConstraintError';

@@ -9,9 +9,9 @@ the restriction levels (`src/restriction-level.ts`).
 
 Its runtime dependencies are of the ltr8 family alone: it may depend on another ltr8 library, and on
 nothing outside the family. It has one, `@ltr8/unicode-units`, which counts a text in code points
-and quotes a refused one, and `scripts/smoke.sh` checks that the archive installs nothing but itself
-and that. The units library asks the host no Unicode property: what it answers is no judgement of a
-character, and nothing here asks it one.
+and quotes a profile's added characters where a message names them, and `scripts/smoke.sh` checks
+that the archive installs nothing but itself and that. The units library asks the host no Unicode
+property: what it answers is no judgement of a character, and nothing here asks it one.
 
 `README.md` is the account a consumer reads.
 
@@ -324,9 +324,12 @@ Each is easy to break silently; the test that holds it is named.
   whatever the form and the profile. It applies the form once, and does not ask whether the value
   is in it, which a well-formed text's is. A refusal's index is into the text, or into the value
   where there is one.
-- What a message quotes of a refused text, or of the value it made, is ltr8-unicode-units'
-  quotation, safe to log: at most 40 code points, escaped by its frozen set, and nothing of the text
-  beyond it. A character at fault is named `U+XXXX` (`quoting.test.ts`).
+- A refusal holds nothing of the input, and is safe to log: a message states the rule and the
+  index, or the limit, and holds no character of the text, quoted or named `U+XXXX`, and no error
+  has a cause. Two members are made of the text and stay while the hub's cases state them: a
+  violation's `codePoint`, and a parser's `value` where the form changed the text. What the caller
+  gave may be stated: a profile's added characters, quoted by ltr8-unicode-units, and a code point
+  of a profile, named `U+XXXX` (`no-input.test.ts`).
 - A skeleton is NFD, the default ignorable code points removed from Unicode 15.1, the mapping, and
   NFD again; a string is not confusable with itself, and a scope reports a pair and never a lone
   name (`skeleton.test.ts`, `confusable-scope.test.ts`).

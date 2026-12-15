@@ -226,7 +226,9 @@ describe('what a profile admits', () => {
   it('removes its exclusions from both sets', () => {
     const noUnderscore = profile('XID', 'XID', '', '', '', '_', 'NFC');
     admits(noUnderscore, 'orderId');
-    expect(refuses(noUnderscore, 'order_id')).toContain('U+005F');
+    expect(refuses(noUnderscore, 'order_id')).toBe(
+      'the character at index 5 cannot appear in an identifier',
+    );
   });
 
   it('lets a medial character stand only between two others', () => {
@@ -320,7 +322,7 @@ describe('a violation', () => {
     expect(where(refusal(js, 'a-b'))).toEqual(['NOT_IDENTIFIER_CHARACTER', 1, dash]);
     expect(where(refusal(kebab, 'a-'))).toEqual(['MEDIAL_AT_END', 1, dash]);
     expect(refuses(DASH_CONTINUES, '2d')).toBe(
-      '"2d": U+0032 at index 0 cannot start an identifier -- an identifier never begins with a ' +
+      'the character at index 0 cannot start an identifier -- an identifier never begins with a ' +
         'digit or a sign',
     );
   });
