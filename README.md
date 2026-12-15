@@ -42,7 +42,7 @@ identifier character on a host that does not carry that version, and a refusal t
 decided names the version that judged:
 
 ```
-'𞛀': U+1E6C0 at index 0 cannot start an identifier -- Unicode 16.0, the version of this host's character data, does not assign it
+"𞛀": U+1E6C0 at index 0 cannot start an identifier -- Unicode 16.0, the version of this host's character data, does not assign it
 ```
 
 That message is the point. Two hosts on different Unicode versions can disagree about a name, and
@@ -74,7 +74,8 @@ Each is generated from the Unicode data files, byte for byte as unicode.org serv
 - A host older than Unicode 15.0 is not supported. The library still answers there, from 15.0's
   tables and the host's older properties, and a report names the data `Unicode before 15.0`, but
   what it answers there is not promised.
-- No dependencies.
+- One dependency, `@ltr8/unicode-units`, of the same family, which counts a text in code points
+  and quotes a refused one. Nothing outside the family.
 - ESM and CommonJS builds, with type declarations for each.
 
 ```
@@ -101,7 +102,7 @@ refused?.rule; // 'NOT_START_CHARACTER'
 refused?.index; // 0
 refused?.codePoint; // 0x32, the digit 2
 refused?.message;
-// '2nd_place': U+0032 at index 0 cannot start an identifier -- its Start characters are XID_Start and '_'
+// "2nd_place": U+0032 at index 0 cannot start an identifier -- its Start characters are XID_Start and "_"
 ```
 
 `identifierViolation` judges a name as it stands. A parser takes the name as it was written, puts it
@@ -163,7 +164,7 @@ const header = identifierProfile({
 identifierViolation(header, 'content-type'); // undefined
 identifierViolation(header, 'content--type');
 // { rule: 'MEDIAL_AFTER_MEDIAL', index: 8, codePoint: 45,
-//   message: "'content--type': U+002D at index 8 follows another medial character" }
+//   message: '"content--type": U+002D at index 8 follows another medial character' }
 ```
 
 `identifierEnd(profile, text, from)` is where the name that starts at an index ends, for a
@@ -223,11 +224,12 @@ if (refusal !== undefined) {
 // NOT_IDENTIFIER_CHARACTER a--b 1
 ```
 
-**A length is in bytes of UTF-8**, of the text as it is given, so that every port of the library
-refuses the same texts. A text may be 256 bytes unless `maxLength` says otherwise, from 1 to 2,048,
-and `minLength` is 0 unless it is set. There is no parser without a limit: it is what keeps the time
-of a read small, whatever the text. The value has no limit of its own, and can be 11 times as many
-bytes as the text (U+FDFA in NFKC), so a caller who must bound what it stores checks the value.
+**A length is in code points**, of the text as it is given, so that every port of the library
+refuses the same texts: a character beyond U+FFFF counts one, and so does a lone surrogate. A text
+may be 256 code points unless `maxLength` says otherwise, from 1 to 2,048, and `minLength` is 0
+unless it is set. There is no parser without a limit: it is what keeps the time of a read small,
+whatever the text. The value has no limit of its own, and can be 18 times as many code points as
+the text (U+FDFA in NFKC), so a caller who must bound what it stores checks the value.
 
 ### Is this character space, or invisible?
 

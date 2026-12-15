@@ -1,3 +1,4 @@
+import { isLongerThanCodePoints, isShorterThanCodePoints } from '@ltr8/unicode-units';
 import {
   loneSurrogateViolation,
   profileIncoherence,
@@ -7,12 +8,11 @@ import {
   type ViolationRule,
 } from './identifier-profile.js';
 import { normalize } from './normalization.js';
-import { isLongerThan, isShorterThan } from './utf8-length.js';
 
 /** A parser of one profile's identifiers: a text in, the identifier it is in the profile's form out. */
 
 /**
- * The option of a parser that refused a text: `MIN_LENGTH` where the text is fewer bytes of UTF-8
+ * The option of a parser that refused a text: `MIN_LENGTH` where the text is fewer code points
  * than `minLength`, `MAX_LENGTH` where it is more than `maxLength`.
  *
  * A minor version may add a constraint;
@@ -85,13 +85,13 @@ export class IdentifierConstraintError extends RangeError {
   }
 }
 
-/** What {@link identifierParser} makes a parser of. Each length is in bytes of UTF-8. */
+/** What {@link identifierParser} makes a parser of. Each length is in code points. */
 export interface IdentifierParserOptions {
   /** A coherent profile, whose `normalization` is the form a text is put in. */
   readonly profile: IdentifierProfile;
-  /** The fewest bytes a text may be, 0 or more: 0 where it is left out. */
+  /** The fewest code points a text may be, 0 or more: 0 where it is left out. */
   readonly minLength?: number;
-  /** The most bytes a text may be, 1 to 2,048: 256 where it is left out. */
+  /** The most code points a text may be, 1 to 2,048: 256 where it is left out. */
   readonly maxLength?: number;
 }
 
@@ -107,10 +107,10 @@ export interface IdentifierParserOptions {
  * `NOT_START_CHARACTER` where it comes first and `NOT_IDENTIFIER_CHARACTER` after that. A well-formed
  * text's value is in the form, so nothing is refused as `NOT_NORMALIZED`.
  *
- * A length is of the text as it is given, in bytes of UTF-8, which every port of this library
- * counts alike; a lone surrogate, which has no UTF-8, counts three. The value has no limit of its
- * own, and may be longer than its text: up to 11 times as many bytes, in `NFKC`, `NFKD` and
- * `NFKC_CASEFOLD`.
+ * A length is of the text as it is given, in code points, which every port of this library counts
+ * alike: a character beyond U+FFFF counts one, and so does a lone surrogate. The value has no limit
+ * of its own, and may be longer than its text: up to 18 times as many code points, in `NFKC`,
+ * `NFKD` and `NFKC_CASEFOLD`.
  *
  * The four members agree on every text. A parser is frozen and keeps nothing of what it read, and
  * its members may be called apart from it.
@@ -181,7 +181,7 @@ export function identifierParser(options: IdentifierParserOptions): IdentifierPa
   const maxLength = lengthOption('maxLength', options.maxLength, DEFAULT_MAX_LENGTH, 1);
   if (minLength > maxLength) {
     throw new RangeError(
-      `minLength ${String(minLength)} is above maxLength ${String(maxLength)}, in bytes of UTF-8`,
+      `minLength ${String(minLength)} is above maxLength ${String(maxLength)}, in code points`,
     );
   }
   const problems = profileIncoherence(profile);
@@ -196,15 +196,15 @@ export function identifierParser(options: IdentifierParserOptions): IdentifierPa
   );
   const tooShort: Refused = {
     refusal: { constraint: 'MIN_LENGTH' },
-    message: `the text is shorter than minLength, ${String(minLength)} bytes of UTF-8`,
+    message: `the text is shorter than minLength, ${String(minLength)} code points`,
   };
   const tooLong: Refused = {
     refusal: { constraint: 'MAX_LENGTH' },
-    message: `the text is longer than maxLength, ${String(maxLength)} bytes of UTF-8`,
+    message: `the text is longer than maxLength, ${String(maxLength)} code points`,
   };
   const read = (text: string): string | Refused => {
-    if (isShorterThan(text, 0, text.length, minLength)) return tooShort;
-    if (isLongerThan(text, 0, text.length, maxLength)) return tooLong;
+    if (isShorterThanCodePoints(text, minLength)) return tooShort;
+    if (isLongerThanCodePoints(text, maxLength)) return tooLong;
     const value = normalize(profile.normalization, text);
     const violation = shapeViolation(profile, value);
     // A lone surrogate is refused before anything else of the text, and is looked for only where there
@@ -244,7 +244,7 @@ function lengthOption(name: string, given: unknown, otherwise: number, least: nu
   // `minLength` is held to `maxLength` as well, so the one limit serves both.
   if (!Number.isInteger(given) || given < least || given > MAX_LENGTH_LIMIT) {
     throw new RangeError(
-      `${name} ${String(given)} is no whole number of bytes from ${String(least)} to ${String(MAX_LENGTH_LIMIT)}`,
+      `${name} ${String(given)} is no whole number of code points from ${String(least)} to ${String(MAX_LENGTH_LIMIT)}`,
     );
   }
   return given;

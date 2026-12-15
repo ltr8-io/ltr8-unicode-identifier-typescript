@@ -5,7 +5,13 @@ A TypeScript library: UAX #31's identifier syntax as profiles a caller declares
 (`src/identifier-parser.ts`), UAX #15's normalization forms (`src/nfc.ts`, `src/normalization.ts`),
 and UTS #39's security mechanisms over the names a profile admits — identifier status and confusable
 skeletons (`src/version.ts`, `src/skeleton.ts`), the joiner contexts (`src/joining-controls.ts`) and
-the restriction levels (`src/restriction-level.ts`). It depends on nothing.
+the restriction levels (`src/restriction-level.ts`).
+
+Its runtime dependencies are of the ltr8 family alone: it may depend on another ltr8 library, and on
+nothing outside the family. It has one, `@ltr8/unicode-units`, which counts a text in code points
+and quotes a refused one, and `scripts/smoke.sh` checks that the archive installs nothing but itself
+and that. The units library asks the host no Unicode property: what it answers is no judgement of a
+character, and nothing here asks it one.
 
 `README.md` is the account a consumer reads.
 
@@ -275,8 +281,8 @@ described there as a temporary placeholder for staged publishing, and no release
 
 ## Conventions
 
-- No runtime dependency. Node 24 or later and current browsers: no Node built-in and no DOM API in
-  `src/`, which `tsconfig.json`'s empty `types` enforces.
+- No runtime dependency outside the ltr8 family. Node 24 or later and current browsers: no Node
+  built-in and no DOM API in `src/`, which `tsconfig.json`'s empty `types` enforces.
 - Functions over plain data: a `Unicode`, a profile, a scope, a parser and a violation are records.
   The one use of a class is an error a caller catches, the two a parser's `parse` throws. A wrong
   argument is a `RangeError`, and to a parser what is not of its type at all a `TypeError`.
@@ -312,11 +318,15 @@ Each is easy to break silently; the test that holds it is named.
   length.
 - A parser is what the hub's `docs/parser.md` says it is (`identifier-parser.test.ts`), and answers
   the hub's stated cases as they state (`hub/identifier.test.ts`). It judges a length first, in
-  bytes of UTF-8, before it normalizes, since a host's `normalize` can take seconds over a long
-  text. Its ways in agree with each other and with `identifierViolation` of the normalized text, but
-  for a lone surrogate, which it refuses before the form is applied, whatever the form and the
-  profile. It applies the form once, and does not ask whether the value is in it, which a
-  well-formed text's is. A refusal's index is into the text, or into the value where there is one.
+  code points, a lone surrogate counting one, before it normalizes, since a host's `normalize` can
+  take seconds over a long text. Its ways in agree with each other and with `identifierViolation`
+  of the normalized text, but for a lone surrogate, which it refuses before the form is applied,
+  whatever the form and the profile. It applies the form once, and does not ask whether the value
+  is in it, which a well-formed text's is. A refusal's index is into the text, or into the value
+  where there is one.
+- What a message quotes of a refused text, or of the value it made, is ltr8-unicode-units'
+  quotation, safe to log: at most 40 code points, escaped by its frozen set, and nothing of the text
+  beyond it. A character at fault is named `U+XXXX` (`quoting.test.ts`).
 - A skeleton is NFD, the default ignorable code points removed from Unicode 15.1, the mapping, and
   NFD again; a string is not confusable with itself, and a scope reports a pair and never a lone
   name (`skeleton.test.ts`, `confusable-scope.test.ts`).
