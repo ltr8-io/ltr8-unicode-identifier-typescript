@@ -10,9 +10,7 @@ the restriction levels (`src/restriction-level.ts`).
 Its runtime dependencies are of the ltr8 family alone: it may depend on another ltr8 library, and on
 nothing outside the family. It has one, `@ltr8/unicode-units`, which counts a text in code points
 and quotes a refused one, and `scripts/smoke.sh` checks that the archive installs nothing but itself
-and that. Until the units library is published, `package.json` takes it by commit,
-`github:ltr8-io/ltr8-unicode-units-typescript#<sha>`, which a release replaces with the published
-version. The units library asks the host no Unicode property: what it answers is no judgement of a
+and that. The units library asks the host no Unicode property: what it answers is no judgement of a
 character, and nothing here asks it one.
 
 `README.md` is the account a consumer reads.
