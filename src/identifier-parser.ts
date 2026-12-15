@@ -14,6 +14,9 @@ import { isLongerThan, isShorterThan } from './utf8-length.js';
 /**
  * The option of a parser that refused a text: `MIN_LENGTH` where the text is fewer bytes of UTF-8
  * than `minLength`, `MAX_LENGTH` where it is more than `maxLength`.
+ *
+ * A minor version may add a constraint;
+ * a caller that matches every constraint keeps a default case.
  */
 export type IdentifierConstraint = 'MIN_LENGTH' | 'MAX_LENGTH';
 

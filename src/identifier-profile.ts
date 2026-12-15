@@ -215,7 +215,11 @@ export function profileAdds(profile: IdentifierProfile, codePoint: number): bool
 
 // ── Violations ────────────────────────────────────────────────────────────────────────────────
 
-/** The rule a {@link Violation} is of. */
+/**
+ * The rule a {@link Violation} is of.
+ *
+ * A minor version may add a reason; a caller that matches every reason keeps a default case.
+ */
 export type ViolationRule =
   /** The text is empty. */
   | 'EMPTY'
