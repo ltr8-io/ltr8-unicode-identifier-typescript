@@ -9,7 +9,7 @@
     "email": "oobles@users.noreply.github.com",
     "url": "https://litterat.io/"
   },
-  "description": "Unicode identifiers: UAX #31 identifier profiles, UAX #15 normalization forms and the UTS #39 security mechanisms (identifier status, confusable skeletons, restriction levels), judged by the host's Unicode version. Zero dependencies.",
+  "description": "Unicode identifiers: UAX #31 identifier profiles, UAX #15 normalization forms and the UTS #39 security mechanisms (identifier status, confusable skeletons, restriction levels), judged by the host's Unicode version. Its one dependency is @ltr8/unicode-units.",
   "keywords": [
     "unicode",
     "identifier",
@@ -85,5 +85,8 @@
     "typescript": "6.0.3",
     "typescript-eslint": "8.68.0",
     "vitest": "4.1.11"
+  },
+  "dependencies": {
+    "@ltr8/unicode-units": "github:ltr8-io/ltr8-unicode-units-typescript#d877682f39698f1f8366bbff83b2db289197ed6a"
   }
 }

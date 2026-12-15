@@ -195,10 +195,10 @@ describe('what a profile admits', () => {
     expect(refuses(DASH_CONTINUES, '2d')).toContain('never begins with a digit or a sign');
     const js = refuses(profile('ID', 'ID', '$_', '$', '', '', 'NFC'), '2d');
     expect(js).toMatch(
-      /cannot start an identifier -- its Start characters are ID_Start and '\$_'$/,
+      /cannot start an identifier -- its Start characters are ID_Start and "\$_"$/,
     );
     const abc = refuses(profile('NONE', 'NONE', 'abc', '', '', '', 'NFC'), '1x');
-    expect(abc).toMatch(/its Start characters are 'abc'$/);
+    expect(abc).toMatch(/its Start characters are "abc"$/);
     expect(abc).not.toContain('digit or a sign');
     const excluded = refuses(profile('XID', 'XID', '', '', '', 'q', 'NFC'), 'qa');
     expect(excluded).toMatch(/this profile excludes it$/);
@@ -320,7 +320,7 @@ describe('a violation', () => {
     expect(where(refusal(js, 'a-b'))).toEqual(['NOT_IDENTIFIER_CHARACTER', 1, dash]);
     expect(where(refusal(kebab, 'a-'))).toEqual(['MEDIAL_AT_END', 1, dash]);
     expect(refuses(DASH_CONTINUES, '2d')).toBe(
-      "'2d': U+0032 at index 0 cannot start an identifier -- an identifier never begins with a " +
+      '"2d": U+0032 at index 0 cannot start an identifier -- an identifier never begins with a ' +
         'digit or a sign',
     );
   });

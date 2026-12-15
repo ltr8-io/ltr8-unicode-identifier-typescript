@@ -145,7 +145,7 @@ describe('a parser of identifiers', () => {
       }
     }
     expect(() => parser('NFKC_CASEFOLD').parse('b\uD835\u200C\uDC00')).toThrow(
-      "'b\uD835\u200C\uDC00': U+D835 at index 1 cannot appear in an identifier",
+      '"b\\uD835\\u200C\\uDC00": U+D835 at index 1 cannot appear in an identifier',
     );
   });
 
@@ -179,58 +179,69 @@ describe('a parser of identifiers', () => {
 });
 
 describe('the length of a text', () => {
-  /** Letters of one to four bytes of UTF-8. */
+  /** Letters of one to four bytes of UTF-8, each one code point. */
   const LETTERS = ['a', cp(0x5d0), cp(0x4e00), cp(0x10000)];
 
-  function countsAs(text: string, bytes: number): void {
-    for (let length = 1; length <= bytes + 2; length++) {
+  function countsAs(text: string, codePoints: number): void {
+    for (let length = 1; length <= codePoints + 2; length++) {
       const what = `${JSON.stringify(text)} as ${String(length)}`;
       const atLeast = parser('NONE', { minLength: length }).refusal(text);
       const atMost = parser('NONE', { maxLength: length }).refusal(text);
-      expect(atLeast !== undefined && 'constraint' in atLeast, what).toBe(bytes < length);
-      expect(atMost !== undefined && 'constraint' in atMost, what).toBe(bytes > length);
-      if (bytes < length) expect(atLeast).toEqual(TOO_SHORT);
-      if (bytes > length) expect(atMost).toEqual(TOO_LONG);
+      expect(atLeast !== undefined && 'constraint' in atLeast, what).toBe(codePoints < length);
+      expect(atMost !== undefined && 'constraint' in atMost, what).toBe(codePoints > length);
+      if (codePoints < length) expect(atLeast).toEqual(TOO_SHORT);
+      if (codePoints > length) expect(atMost).toEqual(TOO_LONG);
     }
   }
 
-  it('is in bytes of UTF-8', () => {
-    LETTERS.forEach((letter, i) => {
+  it('is in code points', () => {
+    for (const letter of LETTERS) {
       for (let count = 0; count <= 9; count++) {
-        countsAs(letter.repeat(count), (i + 1) * count);
-        countsAs(`a${letter.repeat(count)}${cp(0x7ff)}`, 3 + (i + 1) * count);
+        countsAs(letter.repeat(count), count);
+        countsAs(`a${letter.repeat(count)}${cp(0x7ff)}`, 2 + count);
       }
-    });
-    countsAs(cp(0x7f), 1);
-    countsAs(cp(0x80), 2);
-    countsAs(cp(0x7ff), 2);
-    countsAs(cp(0x800), 3);
-    countsAs(cp(0xffff), 3);
-    countsAs(cp(0x10ffff), 4);
+    }
+    for (const codePoint of [0x7f, 0x80, 0x7ff, 0x800, 0xffff, 0x10000, 0x10ffff]) {
+      countsAs(cp(codePoint), 1);
+    }
   });
 
-  it('counts a lone surrogate as three', () => {
-    countsAs('\uD840', 3);
-    countsAs('\uDC00', 3);
-    countsAs('\uDC00\uD840', 6);
-    countsAs('\uD840\uD840\uDC00', 7);
-    countsAs('\uD840a\uDC00', 7);
+  it('is not in bytes of UTF-8', () => {
+    // Six bytes and two code points, and four bytes and one.
+    const by = parser('NONE', { maxLength: 2 });
+    expect(read(by, cp(0x4e00, 0x4e01))).toBe(cp(0x4e00, 0x4e01));
+    expect(read(by, cp(0x4e00, 0x4e01, 0x4e02))).toEqual(TOO_LONG);
+    expect(read(parser('NONE', { maxLength: 1 }), cp(0x20000))).toBe(cp(0x20000));
+    expect(read(parser('NONE', { minLength: 2 }), cp(0x4e00))).toEqual(TOO_SHORT);
+    expect(read(parser('NONE', { minLength: 2 }), cp(0x20000))).toEqual(TOO_SHORT);
+  });
+
+  it('counts a lone surrogate as one', () => {
+    countsAs('\uD840', 1);
+    countsAs('\uDC00', 1);
+    countsAs('\uDC00\uD840', 2);
+    countsAs('\uD840\uD840\uDC00', 2);
+    countsAs('\uD840a\uDC00', 3);
+    expect(read(parser('NONE', { maxLength: 1 }), '\uD840')).toEqual({
+      rule: 'NOT_START_CHARACTER',
+      index: 0,
+    });
   });
 
   it('is of the text and not of the value', () => {
-    expect(parser('NFKC_CASEFOLD', { maxLength: 6 }).parse(cp(0xfb03, 0xfb01))).toBe('ffifi');
-    const nfc = parser('NFC', { maxLength: 2 });
+    expect(parser('NFKC_CASEFOLD', { maxLength: 2 }).parse(cp(0xfb03, 0xfb01))).toBe('ffifi');
+    const nfc = parser('NFC', { maxLength: 1 });
     expect(read(nfc, E_AND_ACUTE)).toEqual(TOO_LONG);
     expect(nfc.parse(E_ACUTE)).toBe(E_ACUTE);
   });
 
   it('is at most 256 unless it is set, and 2,048 where it is', () => {
     for (const by of [parser('NONE'), parser('NONE', { maxLength: 2048 })]) {
-      LETTERS.forEach((letter, i) => {
-        const longest = letter.repeat(Math.floor(by.options.maxLength / (i + 1)));
+      for (const letter of LETTERS) {
+        const longest = letter.repeat(by.options.maxLength);
         expect(read(by, longest)).toBe(longest);
         expect(read(by, longest + letter)).toEqual(TOO_LONG);
-      });
+      }
     }
   });
 
@@ -351,13 +362,13 @@ describe('the ways in', () => {
     // The words may change. That they name the character, where it is, and the unit of a length may not.
     const by = parser('NFC', { minLength: 2, maxLength: 4 });
     expect(() => by.parse('a--')).toThrow(
-      "'a--': U+002D at index 2 follows another medial character",
+      '"a--": U+002D at index 2 follows another medial character',
     );
     expect(() => by.parse(`${E_AND_ACUTE}-`)).toThrow(
-      `once normalized, '${E_ACUTE}-': U+002D at index 1 is a medial character`,
+      `once normalized, "${E_ACUTE}-": U+002D at index 1 is a medial character`,
     );
-    expect(() => by.parse('a')).toThrow('shorter than minLength, 2 bytes of UTF-8');
-    expect(() => by.parse('abcde')).toThrow('longer than maxLength, 4 bytes of UTF-8');
+    expect(() => by.parse('a')).toThrow('the text is shorter than minLength, 2 code points');
+    expect(() => by.parse('abcde')).toThrow('the text is longer than maxLength, 4 code points');
   });
 
   it('refuse what is not a string', () => {
@@ -371,18 +382,18 @@ describe('the ways in', () => {
   });
 
   it.each(FORMS)('agree with the violation of the normalized text, %s', (form) => {
-    const by = parser(form, { maxLength: 12 });
+    const by = parser(form, { maxLength: 6 });
     const expected = (text: string): unknown => {
-      let bytes = 0;
+      let codePoints = 0;
       let units = 0;
       let lone = -1;
       for (const character of text) {
         const codePoint = character.codePointAt(0) ?? 0;
         if (lone < 0 && codePoint >= 0xd800 && codePoint <= 0xdfff) lone = units;
         units += character.length;
-        bytes += codePoint < 0x80 ? 1 : codePoint < 0x800 ? 2 : codePoint < 0x10000 ? 3 : 4;
+        codePoints++;
       }
-      if (bytes > 12) return TOO_LONG;
+      if (codePoints > 6) return TOO_LONG;
       if (lone === 0) return { rule: 'NOT_START_CHARACTER', index: 0 };
       if (lone > 0) return { rule: 'NOT_IDENTIFIER_CHARACTER', index: lone };
       const value = normalize(form, text);

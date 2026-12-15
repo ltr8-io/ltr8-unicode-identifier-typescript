@@ -1,3 +1,4 @@
+import { quote } from '@ltr8/unicode-units';
 import { hostJudgement } from './host-version.js';
 import { ZWJ, ZWNJ, joinerPermitted } from './joining-controls.js';
 import { isNormalized, knownForm, type Normalization } from './normalization.js';
@@ -269,7 +270,11 @@ function byHost(base: IdentifierBase, codePoint: number): string {
   return base === 'XID' || base === 'ID' ? hostJudgement(codePoint) : '';
 }
 
-/** Names the code point at fault rather than printing it: much of what a profile refuses is invisible. */
+/**
+ * Names the code point at fault rather than printing it, much of what a profile refuses being
+ * invisible, and quotes the text by ltr8-unicode-units' quotation, which escapes what would not show
+ * and is the same in every port.
+ */
 function at(
   rule: ViolationRule,
   text: string,
@@ -281,7 +286,7 @@ function at(
     rule,
     index,
     codePoint,
-    message: `'${text}': U+${hex(codePoint)} at index ${String(index)}${why}`,
+    message: `${quote(text)}: U+${hex(codePoint)} at index ${String(index)}${why}`,
   };
 }
 
@@ -312,7 +317,7 @@ function whyNotStart(profile: IdentifierProfile, codePoint: number): string {
           ? 'the ASCII letters'
           : '';
   if (added === '' && base === '') return ' -- its Start set is empty';
-  const set = added === '' ? base : base === '' ? `'${added}'` : `${base} and '${added}'`;
+  const set = added === '' ? base : base === '' ? quote(added) : `${base} and ${quote(added)}`;
   return ` -- its Start characters are ${set}`;
 }
 
@@ -338,7 +343,7 @@ export function identifierViolation(
   if (text.length > 0 && !isNormalized(profile.normalization, text)) {
     return {
       rule: 'NOT_NORMALIZED',
-      message: `'${text}' is not in ${profile.normalization} form`,
+      message: `${quote(text)} is not in ${profile.normalization} form`,
     };
   }
   return shapeViolation(profile, text);
