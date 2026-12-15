@@ -207,10 +207,12 @@ A refusal is one of two kinds, neither a kind of the other:
   `'NOT_IDENTIFIER_CHARACTER'` or `'MEDIAL_AT_END'`. `value` is what the form made of the text,
   where that is not the text. `index` is the character refused, in the value where there is one, and
   in the text otherwise. A lone surrogate is refused before anything else of the text, whatever the
-  form would make of it.
+  form would make of it. A minor version may add a rule; a caller that matches every rule keeps a
+  default case.
 - **The parser declines the text's length**, and has judged nothing else of it. `parse` throws an
   `IdentifierConstraintError` and `refusal` answers a record, each with a `constraint`,
-  `'MIN_LENGTH'` or `'MAX_LENGTH'`.
+  `'MIN_LENGTH'` or `'MAX_LENGTH'`. A minor version may add a constraint; a caller that matches
+  every constraint keeps a default case.
 
 ```ts
 const refusal = parser.refusal('a--b');
