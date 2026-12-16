@@ -328,11 +328,18 @@ Each is easy to break silently; the test that holds it is named.
   the hub's stated cases as they state (`hub/identifier.test.ts`). It judges a text in this order,
   and refuses it for the first that refuses: (1) the input ceiling, 8,192 code points of the text
   as it is given, a lone surrogate counting one, a limit judged before the form since a host's
-  `normalize` can take seconds over a long text; (2) a lone surrogate; (3) the form, which refuses
-  nothing; (4) the value's length, against `minLength` and then `maxLength`; (5) the profile. Its
-  ways in agree with each other and with `identifierViolation` of the normalized text, but for a
-  lone surrogate, which it refuses before the form is applied, whatever the form, the lengths and
-  the profile. It applies the form once, and does not ask whether the value is in it, which a
+  `normalize` can take seconds over a long text; (2) a lone surrogate; (3) more than 30 marks in a
+  row in the text as it is given, a limit under every form, `NONE` included, which bounds the
+  form's sort of a run, quadratic in the host; (4) the form, which refuses nothing; (5) the value's
+  length, against `minLength` and then `maxLength`; (6) the profile. A mark is `Mn`, `Mc` or `Me`,
+  the host's, or U+FF9E or U+FF9F; a `Default_Ignorable_Code_Point` that is no mark is passed
+  over; anything else ends a run. The run is found by one greedy match of a regular expression,
+  linear in the text: asking for 31 marks at each mark would be quadratic in a run
+  (`identifier-parser.test.ts`, marks in a row). A text with such a run is looked over whole for a
+  lone surrogate first, one after the run being refused before it. Its ways in agree with each
+  other and with `identifierViolation` of the normalized text, but for a lone surrogate and a long
+  run, which it refuses before the form is applied, whatever the form, the lengths and the
+  profile. It applies the form once, and does not ask whether the value is in it, which a
   well-formed text's is. A refusal's index is into the text, or into the value where there is one.
 - A refusal holds nothing of the input, and is safe to log: a message states the rule and the
   index, the option and its bound, or the limit's bound and index, and holds no character of the
@@ -381,9 +388,10 @@ Each is easy to break silently; the test that holds it is named.
 - An absent answer is `undefined` where the Java's is `Optional.empty`; a violation with no place
   has no `index` where the Java's is `-1`, and a constraint that is no length would have no `bound`.
 - Every refusal of a parse is an `IdentifierParserError`, a union type and its guard
-  `isIdentifierParserError`, where the Java's is a sealed base class. The hub's README lists one
-  limit, `INPUT_LENGTH`, which is `IdentifierLimitError` here, and the hub's test reads the list
-  and holds every case refused for it to that kind (`test/hub/identifier.test.ts`).
+  `isIdentifierParserError`, where the Java's is a sealed base class. The hub's README lists two
+  limits, `INPUT_LENGTH` and `MARKS_IN_A_ROW`, each an `IdentifierLimitError` here, and the hub's
+  test reads the list and holds every case refused for one to that kind
+  (`test/hub/identifier.test.ts`).
 - A script is its Unicode Character Database long name as a string, JavaScript having no
   `Character.UnicodeScript`; `scriptOf` and `scriptNamed` stand where the Java reads the JDK's.
 - A level, the scripts of a text and `admits` judge a whole text, where the Java also takes a

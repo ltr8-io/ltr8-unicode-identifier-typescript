@@ -50,6 +50,7 @@ export const IDENTIFIER_FORMATS: Readonly<Record<string, Format>> = {
     reasons: {
       EMPTY: true,
       INPUT_LENGTH: true,
+      MARKS_IN_A_ROW: true,
       NOT_START_CHARACTER: true,
       JOINER_OUT_OF_CONTEXT: true,
       MEDIAL_AFTER_MEDIAL: true,
@@ -69,10 +70,14 @@ export const HUB = 'ltr8-unicode-identifier';
 /** Each refusal the hub's README lists as a limit, by the name this port's limit kind gives it. */
 export const PORT_LIMITS: Readonly<Record<string, IdentifierLimit>> = {
   INPUT_LENGTH: 'INPUT_LENGTH',
+  MARKS_IN_A_ROW: 'MARKS_IN_A_ROW',
 };
 
 /** The bound each limit carries, as the hub's `docs/parser.md` states it. */
-const LIMIT_BOUNDS: Readonly<Record<IdentifierLimit, number>> = { INPUT_LENGTH: 8192 };
+const LIMIT_BOUNDS: Readonly<Record<IdentifierLimit, number>> = {
+  INPUT_LENGTH: 8192,
+  MARKS_IN_A_ROW: 30,
+};
 
 let listed: readonly ListedLimit[] | undefined;
 

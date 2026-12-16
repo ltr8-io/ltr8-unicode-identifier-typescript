@@ -211,6 +211,23 @@ describe('a refusal of a limit', () => {
       'the text passes 8192 code points, the most a parser reads, at index 8192',
     );
   });
+
+  it.each(PARSERS)(
+    'of marks in a row by %s says the bound and the index, and nothing of the text',
+    (_, parser) => {
+      const text = `${SECRET}${'\u0301'.repeat(31)}${SECRET}`;
+      const refusal = parser.refusal(text);
+      expect(refusal).toEqual({ limit: 'MARKS_IN_A_ROW', bound: 30, index: 11 });
+      const error = thrown(() => parser.parse(text));
+      expect(error).toBeInstanceOf(IdentifierLimitError);
+      expect(Object.keys(error).sort()).toEqual(['bound', 'index', 'limit', 'name']);
+      expect('cause' in error).toBe(false);
+      holdsNothing(error.message, 'the message');
+      expect(error.message).toBe(
+        'the text has more than 30 marks in a row, the most a parser reads, in a run from index 11',
+      );
+    },
+  );
 });
 
 describe('an error of a call that cannot be answered', () => {
