@@ -7,7 +7,7 @@ import {
   LACKS,
   LACKS_HERE,
 } from './identifier.judge.js';
-import { hubCases, reportText, runSuite } from './suite.js';
+import { hubCases, reportText, runSuite, suiteLimits } from './suite.js';
 
 /**
  * The hub's stated cases, every one this port can be asked. A suite that is not fetched, or is of
@@ -38,5 +38,15 @@ describe("the hub's stated cases", () => {
       run,
       skipped,
     });
+  });
+});
+
+/**
+ * The README's list of limits, mapped onto this library's kinds of refusal: it has no limit kind,
+ * so the list is empty, and no case is refused for a limit.
+ */
+describe("the hub's limits", () => {
+  it('are none, so no case is refused for one', () => {
+    expect(suiteLimits(hubCases(HUB))).toEqual([]);
   });
 });

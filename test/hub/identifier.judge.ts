@@ -157,7 +157,7 @@ export function judgeIdentifier(c: HubCase): readonly string[] {
     index: codePointIndex(refusal.value ?? text, refusal.index),
     value: refusal.value,
   });
-  return judgeRead<string, IdentifierRefusal>(c, {
+  const differences = judgeRead<string, IdentifierRefusal>(c, {
     raising: { parse: () => parser.parse(text) },
     optional: { tryParse: () => parser.tryParse(text) },
     boolean: { isValid: () => parser.isValid(text) },
@@ -172,4 +172,40 @@ export function judgeIdentifier(c: HubCase): readonly string[] {
         ? undefined
         : `${JSON.stringify(value)}, expected ${JSON.stringify(accepted)}`,
   });
+  const constraint = c.refused?.constraint;
+  return constraint === undefined
+    ? differences
+    : [...differences, ...boundDifferences(c, constraint, parser, text)];
+}
+
+/**
+ * What differs in the `bound` of a refusal for a length, thrown and as data, from the length the
+ * case's option holds the text to, or the parser's default where the case sets none.
+ */
+function boundDifferences(
+  c: HubCase,
+  constraint: string,
+  parser: IdentifierParser,
+  text: string,
+): readonly string[] {
+  const set = c.options?.[constraint];
+  const expected =
+    typeof set === 'number'
+      ? set
+      : constraint === 'min_length'
+        ? parser.options.minLength
+        : parser.options.maxLength;
+  let thrown: unknown;
+  try {
+    parser.parse(text);
+  } catch (error) {
+    thrown = error;
+  }
+  const bounds = {
+    parse: thrown instanceof IdentifierConstraintError ? thrown.bound : undefined,
+    refusal: (parser.refusal(text) as { readonly bound?: number } | undefined)?.bound,
+  };
+  return Object.entries(bounds)
+    .filter(([, bound]) => bound !== expected)
+    .map(([way, bound]) => `${way}'s bound is ${String(bound)}, expected ${String(expected)}`);
 }

@@ -219,7 +219,8 @@ export function profileAdds(profile: IdentifierProfile, codePoint: number): bool
 /**
  * The rule a {@link Violation} is of.
  *
- * A minor version may add a reason; a caller that matches every reason keeps a default case.
+ * A minor version may add a reason, or a kind of refusal of a parser's `parse`
+ * (`IdentifierParserError`); a caller that matches every reason keeps a default case.
  */
 export type ViolationRule =
   /** The text is empty. */

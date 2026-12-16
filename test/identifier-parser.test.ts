@@ -57,13 +57,23 @@ function read(by: IdentifierParser, text: string): unknown {
       const { rule, index, value } = error;
       return value === undefined ? { rule, index } : { rule, index, value };
     }
-    if (error instanceof IdentifierConstraintError) return { constraint: error.constraint };
+    if (error instanceof IdentifierConstraintError) {
+      const { constraint, bound } = error;
+      return bound === undefined ? { constraint } : { constraint, bound };
+    }
     throw error;
   }
 }
 
-const TOO_SHORT = { constraint: 'MIN_LENGTH' };
-const TOO_LONG = { constraint: 'MAX_LENGTH' };
+/** The refusal of a text shorter than `minLength`, which is `bound`. */
+function tooShort(bound: number): unknown {
+  return { constraint: 'MIN_LENGTH', bound };
+}
+
+/** The refusal of a text longer than `maxLength`, which is `bound`. */
+function tooLong(bound: number): unknown {
+  return { constraint: 'MAX_LENGTH', bound };
+}
 
 describe('a parser of identifiers', () => {
   it('answers the text in the form of the profile', () => {
@@ -189,8 +199,8 @@ describe('the length of a text', () => {
       const atMost = parser('NONE', { maxLength: length }).refusal(text);
       expect(atLeast !== undefined && 'constraint' in atLeast, what).toBe(codePoints < length);
       expect(atMost !== undefined && 'constraint' in atMost, what).toBe(codePoints > length);
-      if (codePoints < length) expect(atLeast).toEqual(TOO_SHORT);
-      if (codePoints > length) expect(atMost).toEqual(TOO_LONG);
+      if (codePoints < length) expect(atLeast).toEqual(tooShort(length));
+      if (codePoints > length) expect(atMost).toEqual(tooLong(length));
     }
   }
 
@@ -210,10 +220,10 @@ describe('the length of a text', () => {
     // Six bytes and two code points, and four bytes and one.
     const by = parser('NONE', { maxLength: 2 });
     expect(read(by, cp(0x4e00, 0x4e01))).toBe(cp(0x4e00, 0x4e01));
-    expect(read(by, cp(0x4e00, 0x4e01, 0x4e02))).toEqual(TOO_LONG);
+    expect(read(by, cp(0x4e00, 0x4e01, 0x4e02))).toEqual(tooLong(2));
     expect(read(parser('NONE', { maxLength: 1 }), cp(0x20000))).toBe(cp(0x20000));
-    expect(read(parser('NONE', { minLength: 2 }), cp(0x4e00))).toEqual(TOO_SHORT);
-    expect(read(parser('NONE', { minLength: 2 }), cp(0x20000))).toEqual(TOO_SHORT);
+    expect(read(parser('NONE', { minLength: 2 }), cp(0x4e00))).toEqual(tooShort(2));
+    expect(read(parser('NONE', { minLength: 2 }), cp(0x20000))).toEqual(tooShort(2));
   });
 
   it('counts a lone surrogate as one', () => {
@@ -231,7 +241,7 @@ describe('the length of a text', () => {
   it('is of the text and not of the value', () => {
     expect(parser('NFKC_CASEFOLD', { maxLength: 2 }).parse(cp(0xfb03, 0xfb01))).toBe('ffifi');
     const nfc = parser('NFC', { maxLength: 1 });
-    expect(read(nfc, E_AND_ACUTE)).toEqual(TOO_LONG);
+    expect(read(nfc, E_AND_ACUTE)).toEqual(tooLong(1));
     expect(nfc.parse(E_ACUTE)).toBe(E_ACUTE);
   });
 
@@ -240,16 +250,16 @@ describe('the length of a text', () => {
       for (const letter of LETTERS) {
         const longest = letter.repeat(by.options.maxLength);
         expect(read(by, longest)).toBe(longest);
-        expect(read(by, longest + letter)).toEqual(TOO_LONG);
+        expect(read(by, longest + letter)).toEqual(tooLong(by.options.maxLength));
       }
     }
   });
 
   it('refuses a text before anything else is asked of it', () => {
     const by = parser('NONE', { minLength: 2, maxLength: 5 });
-    expect(read(by, '1')).toEqual(TOO_SHORT);
-    expect(read(by, '')).toEqual(TOO_SHORT);
-    expect(read(by, '1 2 3 ')).toEqual(TOO_LONG);
+    expect(read(by, '1')).toEqual(tooShort(2));
+    expect(read(by, '')).toEqual(tooShort(2));
+    expect(read(by, '1 2 3 ')).toEqual(tooLong(5));
     expect(read(by, '1 2 3')).toEqual({ rule: 'NOT_START_CHARACTER', index: 0 });
   });
 
@@ -262,8 +272,8 @@ describe('the length of a text', () => {
     for (const form of FORMS) {
       const by = parser(form, { maxLength: 2048 });
       for (let i = 0; i < 250; i++) {
-        expect(by.refusal(marks)).toEqual(TOO_LONG);
-        expect(read(by, marks)).toEqual(TOO_LONG);
+        expect(by.refusal(marks)).toEqual(tooLong(2048));
+        expect(read(by, marks)).toEqual(tooLong(2048));
         expect(by.tryParse(marks)).toBeUndefined();
         expect(by.isValid(marks)).toBe(false);
         expect(performance.now() - start).toBeLessThan(2_000);
@@ -332,7 +342,7 @@ describe('the ways in', () => {
     expect(refusals.map((each) => Object.keys(each ?? {}))).toEqual([
       ['rule', 'index'],
       ['rule', 'index', 'value'],
-      ['constraint'],
+      ['constraint', 'bound'],
     ]);
     for (const each of refusals) expect(Object.isFrozen(each)).toBe(true);
   });
@@ -398,7 +408,7 @@ describe('the ways in', () => {
         units += character.length;
         codePoints++;
       }
-      if (codePoints > 6) return TOO_LONG;
+      if (codePoints > 6) return tooLong(6);
       if (lone === 0) return { rule: 'NOT_START_CHARACTER', index: 0 };
       if (lone > 0) return { rule: 'NOT_IDENTIFIER_CHARACTER', index: lone };
       const value = normalize(form, text);
