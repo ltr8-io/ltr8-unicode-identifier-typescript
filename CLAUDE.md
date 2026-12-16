@@ -290,7 +290,9 @@ described there as a temporary placeholder for staged publishing, and no release
 - No runtime dependency outside the ltr8 family. Node 24 or later and current browsers: no Node
   built-in and no DOM API in `src/`, which `tsconfig.json`'s empty `types` enforces.
 - Functions over plain data: a `Unicode`, a profile, a scope, a parser and a violation are records.
-  The one use of a class is an error a caller catches, the two a parser's `parse` throws. A wrong
+  The one use of a class is an error a caller catches, the two a parser's `parse` throws, whose
+  union `IdentifierParserError` has no class of its own: `isIdentifierParserError` stands for
+  catching it (`parser-error.test.ts`). A wrong
   argument is a `RangeError`, and to a parser what is not of its type at all a `TypeError`.
 - **A comment says why, never what.** Present tense, current contract: no dates, no "used to", no
   "no longer". An edit deletes the comments it makes untrue.
@@ -320,7 +322,7 @@ Each is easy to break silently; the test that holds it is named.
   `identifierEnd` and `joinerPermitted` take one (`identifier-profile.test.ts`,
   `joining-controls.test.ts`).
 - `identifierViolation` never normalizes: text not in the profile's form is `NOT_NORMALIZED`
-  (`identifier-profile.test.ts`). A parser does, and is the only thing that does or that limits a
+  (`identifier-profile.test.ts`). A parser does, and is the only thing that does or that bounds a
   length.
 - A parser is what the hub's `docs/parser.md` says it is (`identifier-parser.test.ts`), and answers
   the hub's stated cases as they state (`hub/identifier.test.ts`). It judges a length first, in
@@ -331,7 +333,7 @@ Each is easy to break silently; the test that holds it is named.
   is in it, which a well-formed text's is. A refusal's index is into the text, or into the value
   where there is one.
 - A refusal holds nothing of the input, and is safe to log: a message states the rule and the
-  index, or the limit, and holds no character of the text, quoted or named `U+XXXX`, and no error
+  index, or the option and its bound, and holds no character of the text, quoted or named `U+XXXX`, and no error
   has a cause. Two members are made of the text and stay while the hub's cases state them: a
   violation's `codePoint`, and a parser's `value` where the form changed the text. What the caller
   gave may be stated: a profile's added characters, quoted by ltr8-unicode-units, and a code point
@@ -374,7 +376,10 @@ Each is easy to break silently; the test that holds it is named.
   Java also reads a range and calls an `IdentifierRefusal`, a function of the caller's. What is not
   a string is refused by `tryParse` and `isValid`, and is a `TypeError` to `parse` and `refusal`.
 - An absent answer is `undefined` where the Java's is `Optional.empty`; a violation with no place
-  has no `index` where the Java's is `-1`.
+  has no `index` where the Java's is `-1`, and a constraint that is no length would have no `bound`.
+- Every refusal of a parse is an `IdentifierParserError`, a union type and its guard
+  `isIdentifierParserError`, where the Java's is a sealed base class. No refusal of this library is
+  a limit, as the hub's README lists none (`test/hub/identifier.test.ts`).
 - A script is its Unicode Character Database long name as a string, JavaScript having no
   `Character.UnicodeScript`; `scriptOf` and `scriptNamed` stand where the Java reads the JDK's.
 - A level, the scripts of a text and `admits` judge a whole text, where the Java also takes a
