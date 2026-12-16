@@ -66,7 +66,10 @@ export interface IdentifierConstraintRefusal {
  */
 export type IdentifierLimit = 'INPUT_LENGTH' | 'MARKS_IN_A_ROW';
 
-/** The limit that refused a text. Nothing else of the text was judged. */
+/**
+ * The limit that refused a text. Nothing else of the text was judged, but that a text with more
+ * than 30 marks in a row was first searched whole for a lone surrogate, and has none.
+ */
 export interface IdentifierLimitRefusal {
   readonly limit: IdentifierLimit;
   /**
@@ -136,7 +139,8 @@ export class IdentifierConstraintError extends RangeError {
 /**
  * Thrown by a parser's `parse` for a text of more than it reads, which no option moves: the
  * receiver stores the text another way, or reads it with another reader. It says nothing of what
- * the text holds, which was not judged, and is neither of the other kinds. `limit`, `bound` and
+ * the text holds, which was not judged, but that a text refused for its marks in a row was first
+ * searched for a lone surrogate and has none; and it is neither of the other kinds. `limit`, `bound` and
  * `index` are those of an {@link IdentifierLimitRefusal}. Its message states the bound and the
  * index, and the error has no cause.
  */

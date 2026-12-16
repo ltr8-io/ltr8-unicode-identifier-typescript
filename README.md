@@ -233,7 +233,8 @@ A refusal is one of three kinds, none a kind of another:
   The limit is `'INPUT_LENGTH'` where the text is more than 8,192 code points, the `bound`, and the
   index is that of its 8,193rd code point; or `'MARKS_IN_A_ROW'` where it has more than 30 marks in
   a row, the `bound`, and the index is that of the run's first mark. Nothing else of the text was
-  judged. A minor version may add a limit; a caller that matches every limit keeps a default case.
+  judged, but that a text refused for its marks was first searched for a lone surrogate, and has
+  none. A minor version may add a limit; a caller that matches every limit keeps a default case.
 
 Each error is an `IdentifierParserError`, the type `IdentifierSyntaxError |
 IdentifierConstraintError | IdentifierLimitError`, and `isIdentifierParserError(e)` tells one from
