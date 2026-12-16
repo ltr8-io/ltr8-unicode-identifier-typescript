@@ -446,7 +446,7 @@ describe('marks in a row', () => {
     }
   });
 
-  it('follows the ceiling and a lone surrogate, and comes before the form, lengths, profile', () => {
+  it('follows the ceiling and a lone surrogate, and precedes the form, lengths, profile', () => {
     const run = ACUTE.repeat(31);
     for (const form of FORMS) {
       const by = parser(form, { minLength: 2048, maxLength: 2048 });
