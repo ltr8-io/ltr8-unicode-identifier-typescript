@@ -51,7 +51,9 @@ function parserOf(declaration: Partial<IdentifierProfileDeclaration>, maxLength?
   });
 }
 
-/** A text refused in `form`, and what its refusal is: the index into the text, and into the value. */
+/**
+ * A text refused in `form`, and what its refusal is: the index into the text, and into the value.
+ */
 interface Refused {
   readonly form: Normalization;
   readonly text: string;
@@ -164,7 +166,10 @@ const REFUSED: readonly Refused[] = [
   },
 ];
 
-/** What the refusal of `text` is, thrown and as data, as `[rule, index]`, or a failure where it reads. */
+/**
+ * What the refusal of `text` is, thrown and as data: its `{ rule, index }`. It throws where the
+ * text is not refused for a rule.
+ */
 function refusalOf(
   parser: ReturnType<typeof parserOf>,
   text: string,
