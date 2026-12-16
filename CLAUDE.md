@@ -340,14 +340,19 @@ Each is easy to break silently; the test that holds it is named.
   other and with `identifierViolation` of the normalized text, but for a lone surrogate and a long
   run, which it refuses before the form is applied, whatever the form, the lengths and the
   profile. It applies the form once, and does not ask whether the value is in it, which a
-  well-formed text's is. A refusal's index is into the text, or into the value where there is one.
+  well-formed text's is. A refusal's index is into the text the caller wrote and a refusal holds no
+  value: where the form changed the text, `written-index.ts` maps the violation's index in the
+  value back to the start of the character written it came from, by bisecting the code point
+  boundaries on the length of each prefix's form (O(log n) forms, not n), exact because a prefix
+  whose form is the value's ends a segment and a form shrinks by at most `SHRINK` (4) units once
+  more is read; `written-index.test.ts` holds both over every form and the answer to the scan of
+  every prefix.
 - A refusal holds nothing of the input, and is safe to log: a message states the rule and the
   index, the option and its bound, or the limit's bound and index, and holds no character of the
-  text, quoted or named `U+XXXX`, and no error has a cause. Two members are made of the text and
-  stay while the hub's cases state them: a violation's `codePoint`, and a parser's `value` where
-  the form changed the text. What the caller gave may be stated: a profile's added characters,
-  quoted by ltr8-unicode-units, and a code point of a profile, named `U+XXXX`
-  (`no-input.test.ts`).
+  text, quoted or named `U+XXXX`, and no error has a cause. One member is made of the text and
+  stays while the hub's cases state it: a violation's `codePoint`. What the caller gave may be
+  stated: a profile's added characters, quoted by ltr8-unicode-units, and a code point of a
+  profile, named `U+XXXX` (`no-input.test.ts`).
 - A skeleton is NFD, the default ignorable code points removed from Unicode 15.1, the mapping, and
   NFD again; a string is not confusable with itself, and a scope reports a pair and never a lone
   name (`skeleton.test.ts`, `confusable-scope.test.ts`).

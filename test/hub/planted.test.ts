@@ -77,15 +77,12 @@ function altered(c: HubCase): readonly HubCase[] {
     const constraint = refused.constraint === 'min_length' ? 'max_length' : 'min_length';
     return [refusing({ constraint }), refusing(empty), accepting(text)];
   }
-  const { reason = '', index = 0, value } = refused;
-  const of = value === undefined ? {} : { value };
+  const { reason = '', index = 0 } = refused;
   const other =
     reason === 'NOT_IDENTIFIER_CHARACTER' ? 'MEDIAL_AT_END' : 'NOT_IDENTIFIER_CHARACTER';
   return [
-    refusing({ reason: other, index, ...of }),
-    refusing({ reason, index: index + 1, ...of }),
-    refusing({ reason, index, value: `${value ?? text}a` }),
-    refusing({ reason, index, ...(value === undefined ? { value: text } : {}) }),
+    refusing({ reason: other, index }),
+    refusing({ reason, index: index + 1 }),
     refusing({ constraint: 'max_length' }),
     accepting(text),
   ];

@@ -213,14 +213,20 @@ A text is judged in this order, and refused for the first that refuses it:
 A refusal is one of three kinds, none a kind of another:
 
 - **The text is no identifier of the profile.** `parse` throws an `IdentifierSyntaxError` and
-  `refusal` answers a record, each with a `rule`, an `index` and, sometimes, a `value`. The rule is
-  `'EMPTY'`, `'NOT_START_CHARACTER'`, `'JOINER_OUT_OF_CONTEXT'`, `'MEDIAL_AFTER_MEDIAL'`,
-  `'NOT_IDENTIFIER_CHARACTER'` or `'MEDIAL_AT_END'`. `value` is what the form made of the text,
-  where that is not the text, and is the one member of a refusal made of the text: the hub's stated
-  cases compare it in every port. `index` is the character refused, in the value where there is
-  one, and in the text otherwise. A lone surrogate is refused before anything but the input ceiling
-  is asked of the text, whatever the form would make of it. A minor version may add a rule; a
-  caller that matches every rule keeps a default case.
+  `refusal` answers a record, each with a `rule` and an `index`. The rule is `'EMPTY'`,
+  `'NOT_START_CHARACTER'`, `'JOINER_OUT_OF_CONTEXT'`, `'MEDIAL_AFTER_MEDIAL'`,
+  `'NOT_IDENTIFIER_CHARACTER'` or `'MEDIAL_AT_END'`. `index` is a string index into the text as
+  the caller wrote it, and nothing of the form's value is held. Where the form changed the text,
+  it is the start of the character written whose form holds the character refused: a run the
+  form composes or reorders as one, `e` and U+0301 in NFC, is answered by its start, and a
+  character the form deletes, a soft hyphen in `NFKC_CASEFOLD`, is passed over to the next. The
+  parser finds it by normalizing O(log n) prefixes of the text, and not each: a text of 8,192 code
+  points, refused at its last, is put in the form 15 times. A refusal for an empty value is at
+  index 0. A lone surrogate is refused before anything but the input ceiling is asked of the text,
+  whatever the form would make of it. A minor version may add a rule; a caller that matches every
+  rule keeps a default case. A caller that wants the value normalizes the text itself, with
+  `normalize(parser.options.profile.normalization, text)`, and asks
+  `identifierViolation(parser.options.profile, value)?.index` of it.
 - **The parser declines the length of the value**, and has judged nothing else of it. `parse`
   throws an `IdentifierConstraintError` and `refusal` answers a record, each with a `constraint`,
   `'MIN_LENGTH'` or `'MAX_LENGTH'`, and a `bound`, the `minLength` or `maxLength` the value was held
@@ -269,7 +275,7 @@ import { quote } from '@ltr8/unicode-units';
 
 const refusal = parser.refusal('a--b');
 if (refusal !== undefined) {
-  if ('rule' in refusal) console.log(refusal.rule, quote(refusal.value ?? 'a--b'), refusal.index);
+  if ('rule' in refusal) console.log(refusal.rule, quote('a--b'), refusal.index);
   else if ('constraint' in refusal) console.log(refusal.constraint, refusal.bound);
   else console.log(refusal.limit, refusal.index);
 }
@@ -449,7 +455,7 @@ That is the whole of it. The tables, their encoding and the resolution of script
   that is none the library names, an incoherent profile, a length no parser can have, an index
   outside the text. A value misspelled is refused and never read as another. To a parser, a length
   that is no number, or a text that is no string given to `parse` or `refusal`, is a `TypeError`.
-- **A refusal holds nothing of the input**, but a violation's `codePoint` and a parser's `value`.
+- **A refusal holds nothing of the input**, but a violation's `codePoint`.
   A message states the rule and the index, an option and its bound, or a limit's bound and the
   index, and names no character of the text, and no error has a cause, so a refusal is safe to
   log. What a caller gave, a profile's characters and a wrong argument, may be stated. A caller

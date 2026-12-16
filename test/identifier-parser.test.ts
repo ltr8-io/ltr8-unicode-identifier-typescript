@@ -14,6 +14,7 @@ import {
   identifierViolation,
 } from '../src/identifier-profile.js';
 import { isNormalized, normalize, type Normalization } from '../src/normalization.js';
+import { scanOfEveryPrefix } from './written-scan.js';
 
 function cp(...points: number[]): string {
   return String.fromCodePoint(...points);
@@ -56,8 +57,8 @@ function read(by: IdentifierParser, text: string): unknown {
     return by.parse(text);
   } catch (error) {
     if (error instanceof IdentifierSyntaxError) {
-      const { rule, index, value } = error;
-      return value === undefined ? { rule, index } : { rule, index, value };
+      const { rule, index } = error;
+      return { rule, index };
     }
     if (error instanceof IdentifierConstraintError) {
       const { constraint, bound } = error;
@@ -101,7 +102,7 @@ describe('a parser of identifiers', () => {
     expect(parser('NONE').parse(`caf${E_AND_ACUTE}`)).toBe(`caf${E_AND_ACUTE}`);
   });
 
-  it('refuses with a rule, an index, and a value only where the form changed the text', () => {
+  it('refuses with a rule and an index into the text, where the form changed it too', () => {
     const nfc = parser('NFC');
     const zwnj = cp(0x200c);
     expect(read(nfc, '')).toEqual({ rule: 'EMPTY', index: 0 });
@@ -117,28 +118,18 @@ describe('a parser of identifiers', () => {
       ['!', 'NOT_IDENTIFIER_CHARACTER', 1],
       ['-', 'MEDIAL_AT_END', 1],
     ] as const) {
-      const value = `${E_ACUTE}${tail}`;
-      expect(read(nfc, `${E_AND_ACUTE}${tail}`)).toEqual({ rule, index, value });
+      // The run of e and U+0301 is one character in the form, and is refused at its start.
+      expect(read(nfc, `${E_AND_ACUTE}${tail}`)).toEqual({ rule, index: index + 1 });
     }
-    expect(read(nfc, `2${E_AND_ACUTE}`)).toEqual({
-      rule: 'NOT_START_CHARACTER',
-      index: 0,
-      value: `2${E_ACUTE}`,
-    });
-    expect(read(parser('NFKC_CASEFOLD'), cp(0xad, 0xad))).toEqual({
-      rule: 'EMPTY',
-      index: 0,
-      value: '',
-    });
+    expect(read(nfc, `2${E_AND_ACUTE}`)).toEqual({ rule: 'NOT_START_CHARACTER', index: 0 });
+    expect(read(parser('NFKC_CASEFOLD'), cp(0xad, 0xad))).toEqual({ rule: 'EMPTY', index: 0 });
   });
 
-  it('refuses in the value a character that the text does not hold', () => {
-    // U+FDFA is four words and the spaces between them in NFKC.
+  it('refuses at the character written that the refused character of the value came from', () => {
+    // U+FDFA is four words and the spaces between them in NFKC, the first space at index 4 of the
+    // value, and the character written is U+FDFA at index 1 of the text.
     const refusal = parser('NFKC').refusal(`a${cp(0xfdfa)}!`);
-    expect(refusal).toMatchObject({ rule: 'NOT_IDENTIFIER_CHARACTER', index: 4 });
-    const value = refusal !== undefined && 'value' in refusal ? refusal.value : undefined;
-    expect(value).toHaveLength(20);
-    expect(value?.charAt(4)).toBe(' ');
+    expect(refusal).toEqual({ rule: 'NOT_IDENTIFIER_CHARACTER', index: 1 });
   });
 
   it('refuses a lone surrogate before anything else of the text, whatever the form and profile', () => {
@@ -269,7 +260,7 @@ describe('the length of a value', () => {
     // 128 soft hyphens are no value under NFKC_CASEFOLD: below a minLength, and else EMPTY.
     const hyphens = cp(0xad).repeat(128);
     expect(read(parser('NFKC_CASEFOLD', { minLength: 1 }), hyphens)).toEqual(tooShort(1));
-    expect(read(parser('NFKC_CASEFOLD'), hyphens)).toEqual({ rule: 'EMPTY', index: 0, value: '' });
+    expect(read(parser('NFKC_CASEFOLD'), hyphens)).toEqual({ rule: 'EMPTY', index: 0 });
     expect(read(parser('NFKC_CASEFOLD', { maxLength: 1 }), `${hyphens}a${hyphens}`)).toBe('a');
   });
 
@@ -545,7 +536,7 @@ describe('the ways in', () => {
     ]);
   });
 
-  it('answer a refusal that is frozen, with a value only where there is one', () => {
+  it('answer a refusal that is frozen, of the members its kind has', () => {
     const by = parser('NFC', { maxLength: 4 });
     const refusals = [
       by.refusal('a-'),
@@ -555,7 +546,7 @@ describe('the ways in', () => {
     ];
     expect(refusals.map((each) => Object.keys(each ?? {}))).toEqual([
       ['rule', 'index'],
-      ['rule', 'index', 'value'],
+      ['rule', 'index'],
       ['constraint', 'bound'],
       ['limit', 'bound', 'index'],
     ]);
@@ -575,7 +566,7 @@ describe('the ways in', () => {
     expect(syntax).toBeInstanceOf(IdentifierSyntaxError);
     expect(syntax).toBeInstanceOf(SyntaxError);
     expect(syntax).not.toBeInstanceOf(RangeError);
-    expect(syntax).toMatchObject({ name: 'IdentifierSyntaxError', value: undefined });
+    expect(syntax).toMatchObject({ name: 'IdentifierSyntaxError' });
     const constraint = thrown('long-');
     expect(constraint).toBeInstanceOf(IdentifierConstraintError);
     expect(constraint).toBeInstanceOf(RangeError);
@@ -591,17 +582,15 @@ describe('the ways in', () => {
   });
 
   it('word a refusal for a person', () => {
-    // The words may change. That they say where the character is, whether in the text or in the
-    // value, and the unit of a length, and nothing of the text, may not.
+    // The words may change. That they say where the character is, in the text, and the unit of a
+    // length, and nothing of the text, may not.
     const by = parser('NFC', { minLength: 2, maxLength: 4 });
     expect(() => by.parse('a--')).toThrow(
       /^the character at index 2 follows another medial character$/,
     );
     expect(() => by.parse(`${E_AND_ACUTE}-`)).toThrow(
       expect.objectContaining({
-        message:
-          'once normalized, the character at index 1 is a medial character and cannot end an ' +
-          'identifier',
+        message: 'the character at index 2 is a medial character and cannot end an identifier',
       }),
     );
     expect(() => by.parse('a')).toThrow(/^the value is shorter than minLength, 2 code points$/);
@@ -641,7 +630,11 @@ describe('the ways in', () => {
       const violation = identifierViolation(by.options.profile, value);
       if (violation === undefined) return value;
       const { rule, index = 0 } = violation;
-      return value === text ? { rule, index } : { rule, index, value };
+      return {
+        rule,
+        index:
+          value === text || rule === 'EMPTY' ? index : scanOfEveryPrefix(form, text, value, index),
+      };
     };
     // Compared as text, an assertion for each being most of the time of the test.
     const agrees = (text: string): void => {

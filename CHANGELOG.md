@@ -5,6 +5,18 @@ same in every port; its patch is this port's own.
 
 ## Unreleased
 
+- **A refusal holds the rule and an index into the caller's text, and no value.**
+  `IdentifierSyntaxRefusal.value` and `IdentifierSyntaxError.value` are gone, and the message no
+  longer begins `once normalized, `. Where the profile's form changed the text, the `index` is the
+  string index in the text of the character written whose form holds the character refused, and
+  was the index into the form's value: a run the form composes or reorders as one is answered by
+  its start, and a character the form deletes is passed over to the next. Where the form left the
+  text as it was, nothing changes. A caller that wants the value has
+  `normalize(parser.options.profile.normalization, text)` and
+  `identifierViolation(profile, value)?.index`. The index is found by normalizing O(log n)
+  prefixes of the text, and not each. The hub's stated cases are pinned at a commit whose cases
+  state no `value` and every `index` into the text
+  ([#58](https://github.com/ltr8-io/ltr8-unicode-identifier/issues/58)).
 - **Catch more than 30 marks in a row as a limit.** A parser refuses a text with a run of more than
   30 marks, counted in the text as it is given, after the input ceiling and a lone surrogate and
   before the form, under every form, `NONE` and `ASCII_CASEFOLD` among them. A character of
