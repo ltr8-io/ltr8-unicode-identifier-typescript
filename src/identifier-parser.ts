@@ -8,6 +8,7 @@ import {
   type ViolationRule,
 } from './identifier-profile.js';
 import { normalize } from './normalization.js';
+import { writtenIndex } from './written-index.js';
 
 /** A parser of one profile's identifiers: a text in, the identifier it is in the profile's form out. */
 
@@ -23,7 +24,7 @@ export type IdentifierConstraint = 'MIN_LENGTH' | 'MAX_LENGTH';
 
 /**
  * Why and where a text is no identifier of a parser's profile. The character refused is at `index`
- * of `value`, where there is a value, and of the text otherwise.
+ * of the text, as the caller wrote it, and holds nothing else of it.
  */
 export interface IdentifierSyntaxRefusal {
   /**
@@ -31,15 +32,13 @@ export interface IdentifierSyntaxRefusal {
    * `NOT_IDENTIFIER_CHARACTER` or `MEDIAL_AT_END`, and no other.
    */
   readonly rule: ViolationRule;
-  /** A string index, what `codePointAt` takes. 0 for an empty text, where a `Violation` has none. */
-  readonly index: number;
   /**
-   * What the profile's form made of the text, where that is not the text: normalizing can move a
-   * character, and make one that the text does not hold. Absent where the text was in the form, and
-   * where it holds a lone surrogate, which is refused before the form is applied. It is the one
-   * member of a refusal made of the text, which the hub's stated cases compare in every port.
+   * A string index into the text, what `codePointAt` takes: where the profile's form changed the
+   * text, the start of the character written whose form holds the character refused, and the
+   * start of the run the form composes or reorders as one, where it holds it. 0 for an empty
+   * value, where a `Violation` has none.
    */
-  readonly value?: string;
+  readonly index: number;
 }
 
 /**
@@ -94,24 +93,20 @@ export type IdentifierRefusal =
   IdentifierSyntaxRefusal | IdentifierConstraintRefusal | IdentifierLimitRefusal;
 
 /**
- * Thrown by a parser's `parse` for a text that is no identifier of its profile. `rule`, `index` and
- * `value` are those of an {@link IdentifierSyntaxRefusal} and the contract a caller routes on; the
- * message is for a person to read, and may change. The message states the rule and the index and
- * holds nothing of the text, and the error has no cause: a caller that shows the text quotes it
- * itself, with `@ltr8/unicode-units`' `quote`. `value` is the one member made of the text.
+ * Thrown by a parser's `parse` for a text that is no identifier of its profile. `rule` and `index`
+ * are those of an {@link IdentifierSyntaxRefusal} and the contract a caller routes on; the message
+ * is for a person to read, and may change. The error holds nothing of the text, and has no cause:
+ * a caller that shows the text quotes it itself, with `@ltr8/unicode-units`' `quote`.
  */
 export class IdentifierSyntaxError extends SyntaxError {
   override readonly name = 'IdentifierSyntaxError';
   readonly rule: ViolationRule;
   readonly index: number;
-  /** `undefined` where the text was in the profile's form, and the index is into the text. */
-  readonly value: string | undefined;
 
   constructor(message: string, refusal: IdentifierSyntaxRefusal) {
     super(message);
     this.rule = refusal.rule;
     this.index = refusal.index;
-    this.value = refusal.value;
   }
 }
 
@@ -326,16 +321,29 @@ function loneSurrogate(text: string): Refused | undefined {
 
 /**
  * What a parser answers for `text`, which the profile's form made `value` and `violation` refuses.
- * It is apart from the read of an ordinary name, which is faster without it.
+ * It is apart from the read of an ordinary name, which is faster without it. The refusal's index
+ * is into `text`, as the caller wrote it: where the form changed the text, the violation's, which
+ * is into `value`, is mapped back to the character written it came from.
  */
-function judged(text: string, value: string, violation: Violation | undefined): string | Refused {
+function judged(
+  profile: IdentifierProfile,
+  text: string,
+  value: string,
+  violation: Violation | undefined,
+): string | Refused {
   const lone = loneSurrogate(text);
   if (lone !== undefined) return lone;
   if (violation === undefined) return value;
   const { rule, index = 0, message } = violation;
-  return value === text
-    ? { refusal: { rule, index }, message }
-    : { refusal: { rule, index, value }, message: `once normalized, ${message}` };
+  if (value === text || rule === 'EMPTY') return { refusal: { rule, index }, message };
+  const written = writtenIndex(text, profile.normalization, value, index);
+  const stated = `the character at index ${String(index)}`;
+  return {
+    refusal: { rule, index: written },
+    message: message.startsWith(stated)
+      ? `the character at index ${String(written)}${message.slice(stated.length)}`
+      : message,
+  };
 }
 
 /**
@@ -392,7 +400,7 @@ export function identifierParser(options: IdentifierParserOptions): IdentifierPa
     if (length !== undefined) return loneSurrogate(text) ?? length;
     const violation = shapeViolation(profile, value);
     if (value === text && violation === undefined && !surrogateAdded) return value;
-    return judged(text, value, violation);
+    return judged(profile, text, value, violation);
   };
   return Object.freeze<IdentifierParser>({
     options: Object.freeze({ profile, minLength, maxLength }),

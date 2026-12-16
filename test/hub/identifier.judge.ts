@@ -60,7 +60,6 @@ export const IDENTIFIER_FORMATS: Readonly<Record<string, Format>> = {
     constraints: ['min_length', 'max_length'],
     textConstraints: ['min_length', 'max_length'],
     writes: false,
-    refusalValue: true,
   },
 };
 
@@ -107,8 +106,8 @@ function limitsOf(format: string): ReadonlySet<string> {
 /** A refusal the library threw, as data, or `undefined` where it is none of the library's. */
 function dataOf(thrown: unknown): IdentifierRefusal | undefined {
   if (thrown instanceof IdentifierSyntaxError) {
-    const { rule, index, value } = thrown;
-    return value === undefined ? { rule, index } : { rule, index, value };
+    const { rule, index } = thrown;
+    return { rule, index };
   }
   if (thrown instanceof IdentifierConstraintError) {
     return thrown.bound === undefined
@@ -245,7 +244,7 @@ export function judgeIdentifier(c: HubCase): readonly string[] {
  * limits says which refusal is a limit: the library refuses it with its limit kind, of the limit
  * {@link PORT_LIMITS} names, with its bound and with the index the case states, and with no other
  * kind. Anything else is stated as a refusal no case states, naming what is wrong, so that the
- * case fails. An index is into the value where the refusal has one, and into the text otherwise.
+ * case fails. Every index is into the text.
  */
 function statedRefusal(c: HubCase, text: string): (refusal: IdentifierRefusal) => CaseRefusal {
   const listed = limitsOf(c.format);
@@ -256,8 +255,7 @@ function statedRefusal(c: HubCase, text: string): (refusal: IdentifierRefusal) =
       }
       const syntax: SyntaxRefusal = {
         reason: refusal.rule,
-        index: codePointIndex(refusal.value ?? text, refusal.index),
-        value: refusal.value,
+        index: codePointIndex(text, refusal.index),
       };
       return syntax;
     }

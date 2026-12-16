@@ -10,7 +10,6 @@ import {
   identifierViolation,
   isXidContinue,
   joinerPermitted,
-  normalize,
   unicodeOf,
   type IdentifierParser,
   type IdentifierProfile,
@@ -20,8 +19,8 @@ import {
 /**
  * A refusal holds nothing of the input: no character, no quotation, no `U+XXXX` name of one, and
  * no cause. What it says is its rule, its index and a length, and a caller that would show the
- * text has it. Two members are made of the text and are kept, the hub's cases stating them: a
- * violation's `codePoint`, a number, and a parser's `value` where the form changed the text.
+ * text has it. One member is made of the text and is kept, the hub's cases stating it: a
+ * violation's `codePoint`, a number.
  */
 
 /** Letters and digits mixed, so that no word of a message holds three of them in a row. */
@@ -151,31 +150,17 @@ describe.each(PARSERS)('a refusal by %s', (_name, parser) => {
     const refusal = parser.refusal(text);
     expect(refusal !== undefined && 'rule' in refusal ? refusal.rule : undefined).toBe(rule);
     if (refusal === undefined || !('rule' in refusal)) return;
-    // The value, which the hub's cases state, is the one member made of the text.
-    const { value, ...rest } = refusal;
-    const lone = /\p{Surrogate}/u.test(text);
-    const formed = normalize(form, text);
-    expect(value).toBe(lone || formed === text ? undefined : formed);
-    expect(Object.keys(refusal).sort()).toEqual(
-      value === undefined ? ['index', 'rule'] : ['index', 'rule', 'value'],
-    );
-    for (const [key, member] of Object.entries(rest)) holdsNothing(String(member), key);
+    expect(Object.keys(refusal).sort()).toEqual(['index', 'rule']);
+    for (const [key, member] of Object.entries(refusal)) holdsNothing(String(member), key);
 
     const error = thrown(() => parser.parse(text));
     expect(error).toBeInstanceOf(IdentifierSyntaxError);
-    expect(Object.keys(error).sort()).toEqual(['index', 'name', 'rule', 'value']);
+    expect(Object.keys(error).sort()).toEqual(['index', 'name', 'rule']);
     expect(error).toMatchObject({ rule: refusal.rule, index: refusal.index });
-    expect((error as IdentifierSyntaxError).value).toBe(value);
     expect('cause' in error).toBe(false);
     holdsNothing(error.message, 'the message');
-    for (const [key, member] of Object.entries(error)) {
-      if (key !== 'value') holdsNothing(String(member), key);
-    }
-    expect(error.message).toMatch(
-      value === undefined
-        ? /^(the character at index \d+ |an identifier may not be empty$)/
-        : /^once normalized, the character at index \d+ /,
-    );
+    for (const [key, member] of Object.entries(error)) holdsNothing(String(member), key);
+    expect(error.message).toMatch(/^(the character at index \d+ |an identifier may not be empty$)/);
   });
 });
 
