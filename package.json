@@ -24,7 +24,7 @@
     "nfkc-casefold",
     "xid"
   ],
-  "homepage": "https://github.com/ltr8-io/ltr8-unicode-identifier-typescript#readme",
+  "homepage": "https://ltr8.io/unicode-identifier/typescript/",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/ltr8-io/ltr8-unicode-identifier-typescript.git"
