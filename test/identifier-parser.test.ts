@@ -446,6 +446,16 @@ describe('marks in a row', () => {
     }
   });
 
+  it('reads a text whose value, lengthened past 30 marks in a row, would not read again', () => {
+    const text = `q${cp(0xff9e, 0xff9f, 0x34e)}${cp(0x344).repeat(27)}`;
+    for (const form of FORMS) {
+      const by = parser(form);
+      const value = by.parse(text);
+      const kept = form === 'NONE' || form === 'ASCII_CASEFOLD';
+      expect(by.refusal(value)).toEqual(kept ? undefined : overMarks(1));
+    }
+  });
+
   it('follows the ceiling and a lone surrogate, and precedes the form, lengths, profile', () => {
     const run = ACUTE.repeat(31);
     for (const form of FORMS) {

@@ -295,8 +295,10 @@ a soft hyphen or a joiner, neither counts nor ends a run, since `NFKC_CASEFOLD` 
 that is a mark, as U+034F and the variation selectors are, counts. Anything else ends a run. The
 figure is UAX #15's Stream-Safe Text Format's, but this counts otherwise than it does: a mark by its
 category and not its combining class, and the text and not its NFKD, so 16 of U+0344 read, whose
-NFD is 32 marks. The run is judged after a lone surrogate, which is refused first wherever it
-stands, and before the form.
+NFD is 32 marks. So a value need not read again: where its form lengthens a run past 30, the
+value a parser answers is refused when it is read again, as `q`, U+FF9E, U+FF9F, U+034E and 27 of
+U+0344 is, whose value holds 57 marks in a row under every form that decomposes. The run is judged
+after a lone surrogate, which is refused first wherever it stands, and before the form.
 
 The limit bounds the form's sort of marks into their canonical order, which takes the host time that
 grows with the square of a run. One letter and 8,191 marks in the reverse of their order, which a
