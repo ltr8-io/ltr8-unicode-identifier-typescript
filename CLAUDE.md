@@ -40,9 +40,14 @@ Three rules are the project's:
   the hub, when its fix is released in every port it names. No issue is opened here, and no pull
   request is taken from outside the project (`CONTRIBUTING.md`): a change is made in every port at
   once.
-- **The version is the project's.** `X.Y.Z` means the same answers in every port on hosts of one
-  Unicode version, but for the differences `docs/differences.md` lists, and a release is cut in
-  every port together. A prerelease is this port's own, `1.0.2-rc.0`, and claims no alignment.
+- **The ports agree on `MAJOR.MINOR`, and the patch is this port's own.** Every port at one
+  `MAJOR.MINOR` has the same surface and gives the same answers on hosts of one Unicode version,
+  but for the differences `docs/differences.md` lists. A minor or major version changes what a
+  caller sees, and is released in every port together, on the owner's word; a port with nothing to
+  change still releases the number. A patch is this port's alone: a fix to a defect against the
+  suite, to the cost or to the build, or what npm alone needs for the packaging, that breaks no
+  dependent. It changes no surface and no answer the suite asks for, and moves no other port's
+  number. A prerelease is this port's own, `1.0.2-rc.0`, and claims no alignment.
 
 The library was developed as `src/unicode/` of the TSON TypeScript implementation. A commit
 imported from there carries an `Imported-from:` trailer naming the original, and its message speaks
@@ -240,9 +245,10 @@ A release goes to npm, and once published a version is permanent: no step here i
 owner's word for that version. No npm token is stored anywhere. `.github/workflows/release.yml`
 stages a version and nothing more, and staging publishes nothing.
 
-The version released is the project's: every port releases it, each by its own steps and on the
-owner's word for that version of that port, under the rules of the hub's `docs/releasing.md`. This
-port's first version is 1.0.1, the project version it joins at: there is no 1.0.0 of it.
+A minor or major version is the project's: every port releases it together, each by its own steps
+and on the owner's word for that version of that port, under the rules of the hub's
+`docs/releasing.md`. A patch is this port's own, and is released here alone. This port joined the
+project at `1.0` with 1.0.1, a patch of its own: there is no 1.0.0 of it.
 
 1. A change sets the version to the release, in `package.json` and `package-lock.json` alike
    (`npm version <version> --no-git-tag-version`), through a pull request as every change does,
