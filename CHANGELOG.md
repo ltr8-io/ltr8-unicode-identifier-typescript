@@ -5,6 +5,19 @@ same in every port; its patch is this port's own.
 
 ## Unreleased
 
+- **Catch more than 30 marks in a row as a limit.** A parser refuses a text with a run of more than
+  30 marks, counted in the text as it is given, after the input ceiling and a lone surrogate and
+  before the form, under every form, `NONE` and `ASCII_CASEFOLD` among them. A character of
+  `General_Category` `Mn`, `Mc` or `Me`, the host's, counts one, and so do U+FF9E and U+FF9F; a
+  `Default_Ignorable_Code_Point` that is no mark neither counts nor ends a run; anything else ends
+  it. The refusal is an `IdentifierLimitError` and an `IdentifierLimitRefusal` whose `limit` is
+  `'MARKS_IN_A_ROW'`, a new value of `IdentifierLimit`, `bound` 30 and `index` the string index of
+  the run's first mark, and the message names the bound and the index and nothing of the text. A
+  text that a form would put in order in time quadratic in a run, as one letter and 8,191 marks
+  were, 46 to 90 ms a read, is refused in about 0.26 ms. The text is now judged in this order: the
+  input ceiling; a lone surrogate; marks in a row; the form; the value's length; the profile. The
+  hub's stated cases are pinned at a commit that holds the 234 of `choice-marks-in-a-row`
+  ([#34](https://github.com/ltr8-io/ltr8-unicode-identifier/issues/34)).
 - **Catch a text of more than 8,192 code points as a limit.** A parser reads at most 8,192 code
   points of a text, counted as it is given, before its form, whatever its options: a text over
   that input ceiling is refused with an `IdentifierLimitError`, a `RangeError`, whose `limit` is

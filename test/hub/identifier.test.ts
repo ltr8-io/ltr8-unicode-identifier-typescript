@@ -33,9 +33,9 @@ describe("the hub's stated cases", () => {
     expect(report.failures, said).toEqual([]);
     // What the suite at the pin comes to, so that a case lost on the way to the judge fails. These
     // change with the pin.
-    const [run, skipped] = LACKS_HERE === LACKS ? [1593, 266] : [1486, 373];
+    const [run, skipped] = LACKS_HERE === LACKS ? [1807, 296] : [1697, 406];
     expect({ files: report.files, run: report.run, skipped: report.skipped }, said).toEqual({
-      files: 15,
+      files: 16,
       run,
       skipped,
     });
@@ -50,7 +50,10 @@ describe("the hub's stated cases", () => {
 describe("the hub's limits", () => {
   it("are this port's limits, and no other", () => {
     const listed = listedLimits();
-    expect(listed).toEqual([{ refusal: 'INPUT_LENGTH', reads: ['identifier'] }]);
+    expect(listed).toEqual([
+      { refusal: 'INPUT_LENGTH', reads: ['identifier'] },
+      { refusal: 'MARKS_IN_A_ROW', reads: ['identifier'] },
+    ]);
     expect(listed.map((row) => row.refusal).sort()).toEqual(Object.keys(PORT_LIMITS).sort());
     // Each is a reason or a constraint that a case of each format it reads may state.
     for (const { refusal, reads } of listed) {

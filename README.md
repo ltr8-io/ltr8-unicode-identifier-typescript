@@ -197,9 +197,10 @@ A text is judged in this order, and refused for the first that refuses it:
 
 1. its length against the input ceiling of 8,192 code points, before anything else is asked of it;
 2. a lone surrogate, at the first;
-3. it is put in the profile's form, which refuses nothing;
-4. the value's length against `minLength`, then against `maxLength`;
-5. the value, by the profile.
+3. more than 30 marks in a row, as the text is written;
+4. it is put in the profile's form, which refuses nothing;
+5. the value's length against `minLength`, then against `maxLength`;
+6. the value, by the profile.
 
 | Member           | Answers                                                                              |
 | ---------------- | ------------------------------------------------------------------------------------ |
@@ -228,10 +229,11 @@ A refusal is one of three kinds, none a kind of another:
   be absent.
 - **The text is more than a parser reads**, a limit that no option moves: store the text another
   way, or read it with another reader. `parse` throws an `IdentifierLimitError`, a `RangeError`,
-  and `refusal` answers a record, each with a `limit`, `'INPUT_LENGTH'`, a `bound`, 8192, the code
-  points of the text a parser reads, and an `index`, where the text passes it: the string index of
-  its 8,193rd code point. Nothing else of the text was judged. A minor version may add a limit; a
-  caller that matches every limit keeps a default case.
+  and `refusal` answers a record, each with a `limit`, a `bound` and an `index`, a string index.
+  The limit is `'INPUT_LENGTH'` where the text is more than 8,192 code points, the `bound`, and the
+  index is that of its 8,193rd code point; or `'MARKS_IN_A_ROW'` where it has more than 30 marks in
+  a row, the `bound`, and the index is that of the run's first mark. Nothing else of the text was
+  judged. A minor version may add a limit; a caller that matches every limit keeps a default case.
 
 Each error is an `IdentifierParserError`, the type `IdentifierSyntaxError |
 IdentifierConstraintError | IdentifierLimitError`, and `isIdentifierParserError(e)` tells one from
@@ -250,9 +252,9 @@ try {
     e.constraint; // 'MIN_LENGTH' or 'MAX_LENGTH'
     e.bound; // the length the value was held to
   } else if (e instanceof IdentifierLimitError) {
-    e.limit; // 'INPUT_LENGTH'
-    e.bound; // 8192, the code points a parser reads
-    e.index; // where the text passes it
+    e.limit; // 'INPUT_LENGTH' or 'MARKS_IN_A_ROW'
+    e.bound; // 8192 code points, or 30 marks in a row
+    e.index; // where the text passes it, or where the run starts
   }
 }
 ```
@@ -284,14 +286,27 @@ character beyond U+FFFF counts one, and so does a lone surrogate. Two lengths ar
   sets or moves. It bounds what a form is asked to do, and so the time of a read, whatever the
   text and whatever the parser's options.
 
-The slowest text found at the input ceiling is one letter and 8,191 combining marks in the reverse
-of their canonical order, which the host's normalization sorts in time that grows with the square
-of their number. Spread over many combining classes, a run of marks of each of 24 classes from the
-highest down, a read of it takes about 90 ms under every form; over two classes, about 46 ms under
-each of NFC, NFD, NFKC and NFKD, and 48 ms under `NFKC_CASEFOLD`. Marks that alternate take 23 to
-28 ms, 8,192 of U+FDFA 32 ms under `NFKC_CASEFOLD` and 0.1 ms under NFKC, and letters of ASCII
-0.05 ms or less. A text over the ceiling is refused before its form is asked for, in no time that
-grows with it. Each figure is the best of 60 to 200 reads, on Node 24.3.0 on an Apple M3 Max.
+**More than 30 marks in a row** is a limit too, which no option and no form moves: it holds under
+`NONE` and `ASCII_CASEFOLD` as under the rest. The text is counted as it is written, before its
+form. A character whose `General_Category` is `Mn`, `Mc` or `Me` counts one, as the host has it,
+and so do U+FF9E and U+FF9F, which NFKC makes marks. A default ignorable character that is no mark,
+a soft hyphen or a joiner, neither counts nor ends a run, since `NFKC_CASEFOLD` removes it; one
+that is a mark, as U+034F and the variation selectors are, counts. Anything else ends a run. The
+figure is UAX #15's Stream-Safe Text Format's, but this counts otherwise than it does: a mark by its
+category and not its combining class, and the text and not its NFKD, so 16 of U+0344 read, whose
+NFD is 32 marks. The run is judged after a lone surrogate, which is refused first wherever it
+stands, and before the form.
+
+The limit bounds the form's sort of marks into their canonical order, which takes the host time that
+grows with the square of a run. One letter and 8,191 marks in the reverse of their order, which a
+form sorts in about 46 ms over two combining classes and 90 ms over 24, is refused at the run's
+first mark in about 0.26 ms, under every form. With no run past 30, the longest a form sorts is 63
+marks in a row, which U+1F82 and 30 of U+0344 reach: that text reads in 0.02 ms or less under every
+form, and repeated to the ceiling it is refused for `maxLength` in 4.2 ms under `NFKC_CASEFOLD` and
+0.4 ms or less under the others. The slowest text found at the ceiling is 8,192 of U+FDFA, 31 ms
+under `NFKC_CASEFOLD` and 0.3 ms or less under the others, and letters of ASCII take 0.05 ms or
+less. A text over the ceiling is refused before its form is asked for, in no time that grows with
+it. Each figure is the best of 200 reads, on Node 24.3.0 on an Apple M3 Max.
 
 ### Is this character space, or invisible?
 

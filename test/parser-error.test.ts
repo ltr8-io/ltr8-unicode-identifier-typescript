@@ -42,15 +42,18 @@ function kindOf(e: IdentifierParserError): string {
 
 describe('isIdentifierParserError', () => {
   it('is true of what parse throws, of each kind', () => {
-    const kinds = ['2nd', 'a', 'abcdef', 'a'.repeat(8193)].map((text) => {
-      const e = thrownBy(() => parser.parse(text));
-      return isIdentifierParserError(e) ? kindOf(e) : 'no IdentifierParserError';
-    });
+    const kinds = ['2nd', 'a', 'abcdef', 'a'.repeat(8193), `a${'\u0301'.repeat(31)}`].map(
+      (text) => {
+        const e = thrownBy(() => parser.parse(text));
+        return isIdentifierParserError(e) ? kindOf(e) : 'no IdentifierParserError';
+      },
+    );
     expect(kinds).toEqual([
       'syntax NOT_START_CHARACTER',
       'constraint MIN_LENGTH',
       'constraint MAX_LENGTH',
       'limit INPUT_LENGTH',
+      'limit MARKS_IN_A_ROW',
     ]);
   });
 
@@ -126,6 +129,18 @@ describe('the bound of a refusal', () => {
       8192,
     ]);
     expect(parser.refusal(text)).toEqual({ limit: 'INPUT_LENGTH', bound: 8192, index: 8192 });
+    expect([parser.tryParse(text), parser.isValid(text)]).toEqual([undefined, false]);
+  });
+
+  it('is the most marks in a row of a limit, thrown and answered as data', () => {
+    const text = `ab${'\u0301'.repeat(31)}`;
+    const e = thrownBy(() => parser.parse(text));
+    expect(e instanceof IdentifierLimitError ? [e.limit, e.bound, e.index] : e).toEqual([
+      'MARKS_IN_A_ROW',
+      30,
+      2,
+    ]);
+    expect(parser.refusal(text)).toEqual({ limit: 'MARKS_IN_A_ROW', bound: 30, index: 2 });
     expect([parser.tryParse(text), parser.isValid(text)]).toEqual([undefined, false]);
   });
 

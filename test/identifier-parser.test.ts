@@ -86,6 +86,11 @@ function overCeiling(index = 8192): unknown {
   return { limit: 'INPUT_LENGTH', bound: 8192, index };
 }
 
+/** The refusal of a text with more than 30 marks in a row, whose first mark is at `index`. */
+function overMarks(index: number): unknown {
+  return { limit: 'MARKS_IN_A_ROW', bound: 30, index };
+}
+
 describe('a parser of identifiers', () => {
   it('answers the text in the form of the profile', () => {
     expect(parser('NFC').parse(`caf${E_AND_ACUTE}`)).toBe(`caf${E_ACUTE}`);
@@ -355,6 +360,127 @@ describe('the input ceiling', () => {
   });
 });
 
+describe('marks in a row', () => {
+  const ACUTE = cp(0x301);
+  /** Marks of each kind: `Mn`, `Mc`, `Me`, one beyond U+FFFF, and the two sound marks. */
+  const MARKS = [ACUTE, cp(0x903), cp(0x20dd), cp(0x1d165), cp(0xff9e), cp(0xff9f)];
+
+  /** A refusal for marks in a row, wherever the run. */
+  const A_RUN: unknown = expect.objectContaining({ limit: 'MARKS_IN_A_ROW' });
+
+  /** Each way in answers `answer` for `text`: the value it reads as, or the refusal. */
+  function answers(by: IdentifierParser, text: string, answer: unknown): void {
+    const reads = typeof answer === 'string';
+    expect(read(by, text)).toEqual(answer);
+    expect(by.refusal(text)).toEqual(reads ? undefined : answer);
+    expect(by.tryParse(text)).toBe(reads ? answer : undefined);
+    expect(by.isValid(text)).toBe(reads);
+  }
+
+  it('reads 30 marks in a row and refuses 31 as a limit at the first, under every form', () => {
+    for (const form of FORMS) {
+      for (const lengths of [{}, { maxLength: 2048 }]) {
+        const by = parser(form, lengths);
+        const most = `q${ACUTE.repeat(30)}`;
+        answers(by, most, normalize(form, most));
+        answers(by, `q${ACUTE.repeat(31)}`, overMarks(1));
+        const two = `q${ACUTE.repeat(30)}r${ACUTE.repeat(30)}`;
+        answers(by, two, normalize(form, two));
+        answers(by, ACUTE.repeat(31), overMarks(0));
+        answers(by, `ab${ACUTE.repeat(30)}c${ACUTE.repeat(31)}`, overMarks(33));
+      }
+    }
+  });
+
+  it('counts a mark of each kind, the sound marks among them, at its index in UTF-16 units', () => {
+    const by = parser('NONE');
+    for (const mark of MARKS) {
+      expect(by.refusal(`q${mark.repeat(30)}`)).not.toEqual(A_RUN);
+      expect(by.refusal(`q${mark.repeat(31)}`)).toEqual(overMarks(1));
+      expect(by.refusal(`${cp(0x10000)}${mark.repeat(31)}`)).toEqual(overMarks(2));
+    }
+    const mixed = MARKS.join('').repeat(5) + ACUTE;
+    expect(codePointLength(mixed)).toBe(31);
+    expect(by.refusal(`q${mixed}`)).toEqual(overMarks(1));
+    expect(by.refusal(`q${mixed.slice(ACUTE.length)}`)).not.toEqual(overMarks(1));
+  });
+
+  it('passes over a default ignorable that is no mark, and counts one that is', () => {
+    const by = parser('NONE');
+    // A soft hyphen, a joiner, a word joiner, a tag, and two that no version assigns.
+    for (const ignorable of [0xad, 0x200d, 0x2060, 0xe0001, 0x2065, 0xe0fff].map((c) => cp(c))) {
+      const split = `q${ACUTE.repeat(15)}${ignorable}${ACUTE.repeat(16)}`;
+      expect(by.refusal(split)).toEqual(overMarks(1));
+      expect(by.refusal(`q${ignorable.repeat(40)}${ACUTE.repeat(31)}`)).toEqual(
+        overMarks(1 + 40 * ignorable.length),
+      );
+      expect(
+        by.refusal(`q${ACUTE.repeat(15)}${ignorable.repeat(100)}${ACUTE.repeat(15)}`),
+      ).not.toEqual(A_RUN);
+    }
+    // A grapheme joiner and two variation selectors, each a mark.
+    for (const mark of [0x34f, 0xfe0f, 0xe0100].map((c) => cp(c))) {
+      expect(by.refusal(`q${ACUTE.repeat(30)}${mark}`)).toEqual(overMarks(1));
+      expect(parser('NFKC_CASEFOLD').refusal(`q${ACUTE.repeat(30)}${mark}`)).toEqual(overMarks(1));
+    }
+  });
+
+  it('ends a run at anything else', () => {
+    const by = parser('NONE', { maxLength: 2048 });
+    for (const end of ['r', '7', '_', ' ', '!', '\t', cp(0xfffd), cp(0x309b)]) {
+      const text = `q${ACUTE.repeat(30)}${end}${ACUTE.repeat(30)}`;
+      expect(by.refusal(text), JSON.stringify(end)).not.toEqual(A_RUN);
+    }
+  });
+
+  it('counts the text as written, and not its form', () => {
+    const DIALYTIKA_TONOS = cp(0x344);
+    for (const form of FORMS) {
+      const by = parser(form, { maxLength: 2048 });
+      // Two marks in NFD each, and so 32 and 62 marks in a row in the value.
+      expect(by.isValid(`q${DIALYTIKA_TONOS.repeat(16)}`)).toBe(true);
+      expect(by.isValid(`${cp(0x1f82)}${DIALYTIKA_TONOS.repeat(30)}`)).toBe(true);
+      expect(by.refusal(`${cp(0x1f82)}${DIALYTIKA_TONOS.repeat(31)}`)).toEqual(overMarks(1));
+      // A grapheme joiner that NFKC_CASEFOLD removes counts all the same.
+      expect(by.refusal(`q${cp(0x34f).repeat(31)}`)).toEqual(overMarks(1));
+    }
+  });
+
+  it('follows the ceiling and a lone surrogate, and comes before the form, lengths and profile', () => {
+    const run = ACUTE.repeat(31);
+    for (const form of FORMS) {
+      const by = parser(form, { minLength: 2048, maxLength: 2048 });
+      expect(read(by, `q${run}${'a'.repeat(8192)}`)).toEqual(overCeiling());
+      expect(read(by, `q${run}\uD800`)).toEqual({ rule: 'NOT_IDENTIFIER_CHARACTER', index: 32 });
+      expect(read(by, `q${run}${'a'.repeat(5000)}\uDC00`)).toEqual({
+        rule: 'NOT_IDENTIFIER_CHARACTER',
+        index: 5032,
+      });
+      expect(read(by, `\uD800${run}`)).toEqual({ rule: 'NOT_START_CHARACTER', index: 0 });
+      expect(read(by, `q${run}`)).toEqual(overMarks(1));
+      expect(read(parser(form, { maxLength: 1 }), `q${run}`)).toEqual(overMarks(1));
+      expect(read(parser(form), `1${run}`)).toEqual(overMarks(1));
+      expect(read(parser(form), `q${cp(0x20dd).repeat(31)}`)).toEqual(overMarks(1));
+      expect(read(parser(form), `q!${run}`)).toEqual(overMarks(2));
+    }
+  });
+
+  it('refuses a long run at once, before the form sorts it', () => {
+    // Marks in the reverse of their order, which the host sorts in time that grows with the square
+    // of the run: about 50 to 90 ms a read under each form but NONE and ASCII_CASEFOLD.
+    const reversed = `a${cp(0x301).repeat(4096)}${cp(0x323).repeat(4095)}`;
+    expect(codePointLength(reversed)).toBe(8192);
+    const start = performance.now();
+    for (const form of FORMS) {
+      const by = parser(form, { maxLength: 2048 });
+      for (let i = 0; i < 25; i++) {
+        answers(by, reversed, overMarks(1));
+        expect(performance.now() - start).toBeLessThan(2_000);
+      }
+    }
+  });
+});
+
 describe('the options of a parser', () => {
   it('are answered with each default filled in, and frozen', () => {
     const profile = identifierProfile();
@@ -472,6 +598,9 @@ describe('the ways in', () => {
     expect(() => by.parse('abcde')).toThrow(/^the value is longer than maxLength, 4 code points$/);
     expect(() => by.parse(cp(0x10000).repeat(8193))).toThrow(
       /^the text passes 8192 code points, the most a parser reads, at index 16384$/,
+    );
+    expect(() => by.parse(`a${cp(0x301).repeat(31)}`)).toThrow(
+      /^the text has more than 30 marks in a row, the most a parser reads, in a run from index 1$/,
     );
   });
 

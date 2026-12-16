@@ -58,20 +58,26 @@ export interface IdentifierConstraintRefusal {
 
 /**
  * The limit a text passed: `INPUT_LENGTH` where it is more than 8,192 code points, the most a
- * parser puts in a form, whatever its options. No option moves a limit.
+ * parser puts in a form, and `MARKS_IN_A_ROW` where it has more than 30 marks in a row as it is
+ * written, the most of a run a parser puts in a form, whatever its options. No option moves a
+ * limit.
  *
  * A minor version may add a limit; a caller that matches every limit keeps a default case.
  */
-export type IdentifierLimit = 'INPUT_LENGTH';
+export type IdentifierLimit = 'INPUT_LENGTH' | 'MARKS_IN_A_ROW';
 
 /** The limit that refused a text. Nothing else of the text was judged. */
 export interface IdentifierLimitRefusal {
   readonly limit: IdentifierLimit;
-  /** The figure the text passed: 8,192 code points for `INPUT_LENGTH`. */
+  /**
+   * The figure the text passed: 8,192 code points for `INPUT_LENGTH`, 30 marks for
+   * `MARKS_IN_A_ROW`.
+   */
   readonly bound: number;
   /**
-   * Where the text passes the bound, a string index, what `codePointAt` takes: where its 8,193rd
-   * code point starts, which is 8,192 code points in.
+   * Where in the text, a string index, what `codePointAt` takes: for `INPUT_LENGTH` where its
+   * 8,193rd code point starts, which is 8,192 code points in; for `MARKS_IN_A_ROW` where the run's
+   * first mark starts.
    */
   readonly index: number;
 }
@@ -193,12 +199,18 @@ export interface IdentifierParserOptions {
  * 1. its length against the input ceiling of 8,192 code points, a limit, before anything else is
  *    asked of it;
  * 2. a lone surrogate, at the first;
- * 3. it is put in the profile's form, which refuses nothing;
- * 4. the length of that value against `minLength`, then against `maxLength`;
- * 5. the value, as `identifierViolation` judges a text.
+ * 3. more than 30 marks in a row as it is written, a limit, at the run's first mark;
+ * 4. it is put in the profile's form, which refuses nothing;
+ * 5. the length of that value against `minLength`, then against `maxLength`;
+ * 6. the value, as `identifierViolation` judges a text.
  *
  * The input ceiling guards the form, whose cost grows with the text, so it is of the text as it is
- * given. A text with a lone surrogate is not well formed, and is refused whatever the profile and
+ * given. The marks in a row guard the form's reordering of a run, whose cost grows with the square
+ * of the run, and are judged under every form, `NONE` and `ASCII_CASEFOLD` among them, so that a
+ * text is refused alike whatever the profile. A mark is a character of `General_Category` `Mn`,
+ * `Mc` or `Me`, or U+FF9E or U+FF9F, which NFKC makes marks; a `Default_Ignorable_Code_Point` that
+ * is no mark neither counts nor ends a run, since `NFKC_CASEFOLD` removes it; anything else ends
+ * one. A text with a lone surrogate is not well formed, and is refused whatever the profile and
  * its form would make of it: where `NFKC_CASEFOLD` removes a character from between two halves,
  * they would become a pair that the text does not hold. It is refused in the text as it is given,
  * as `NOT_START_CHARACTER` where it comes first and `NOT_IDENTIFIER_CHARACTER` after that, and has
@@ -222,7 +234,8 @@ export interface IdentifierParser {
    *
    * @throws IdentifierSyntaxError if `text` is no identifier of the profile
    * @throws IdentifierConstraintError if the parser declines the length of its value
-   * @throws IdentifierLimitError if `text` is more than 8,192 code points
+   * @throws IdentifierLimitError if `text` is more than 8,192 code points, or has more than 30
+   *   marks in a row
    * @throws TypeError if `text` is not a string
    */
   readonly parse: (text: string) => string;
@@ -247,6 +260,31 @@ const MAX_LENGTH_CEILING = 2048;
 /** The most code points of a text a parser puts in a form, whatever its options. */
 const INPUT_CEILING = 8192;
 
+/** The most marks in a row a parser reads, UAX #15's Stream-Safe Text Format's figure. */
+const MARKS_BOUND = 30;
+
+/**
+ * A run of marks, the host's: one or more, each followed by the default ignorable code points that
+ * are no mark, which neither count nor end it. Matched greedily and never backtracked, so a scan of
+ * a text is linear in it, where asking for 31 marks at each mark would be quadratic in a run.
+ */
+const MARK_RUN = /(?:[\p{M}\uFF9E\uFF9F](?:(?!\p{M})\p{Default_Ignorable_Code_Point})*)+/gu;
+const MARK = /[\p{M}\uFF9E\uFF9F]/gu;
+
+/** The string index of the first mark of the first run of more than 30, or `undefined`. */
+function longRun(text: string): number | undefined {
+  if (text.length <= MARKS_BOUND) return undefined;
+  MARK_RUN.lastIndex = 0;
+  for (let run = MARK_RUN.exec(text); run !== null; run = MARK_RUN.exec(text)) {
+    const marks = run[0];
+    if (marks.length <= MARKS_BOUND) continue;
+    MARK.lastIndex = 0;
+    let count = 0;
+    while (MARK.exec(marks) !== null) if (++count > MARKS_BOUND) return run.index;
+  }
+  return undefined;
+}
+
 /** A refusal and the message `parse` gives it. */
 interface Refused {
   readonly refusal: IdentifierRefusal;
@@ -261,6 +299,16 @@ function overCeiling(text: string): Refused {
     message:
       `the text passes ${String(INPUT_CEILING)} code points, the most a parser reads, ` +
       `at index ${String(index)}`,
+  };
+}
+
+/** The refusal of a text with more than 30 marks in a row, at the run's first mark. */
+function overMarks(index: number): Refused {
+  return {
+    refusal: { limit: 'MARKS_IN_A_ROW', bound: MARKS_BOUND, index },
+    message:
+      `the text has more than ${String(MARKS_BOUND)} marks in a row, the most a parser reads, ` +
+      `in a run from index ${String(index)}`,
   };
 }
 
@@ -324,6 +372,10 @@ export function identifierParser(options: IdentifierParserOptions): IdentifierPa
   };
   const read = (text: string): string | Refused => {
     if (isLongerThanCodePoints(text, INPUT_CEILING)) return overCeiling(text);
+    // A lone surrogate anywhere in the text is refused before the run, so the whole text is looked
+    // over for one here, where a text with no long run is not.
+    const run = longRun(text);
+    if (run !== undefined) return loneSurrogate(text) ?? overMarks(run);
     const value = normalize(profile.normalization, text);
     // A lone surrogate is refused before the value's length and the profile, and is looked for
     // only where it could change the answer: where either refuses, where the form changed the
