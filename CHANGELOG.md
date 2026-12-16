@@ -5,15 +5,31 @@ same in every port; its patch is this port's own.
 
 ## Unreleased
 
-- **Catch every refusal of a parse as one.** Either error a parser's `parse` throws is an
-  `IdentifierParserError`, the type `IdentifierSyntaxError | IdentifierConstraintError`, and
+- **Catch a text of more than 8,192 code points as a limit.** A parser reads at most 8,192 code
+  points of a text, counted as it is given, before its form, whatever its options: a text over
+  that input ceiling is refused with an `IdentifierLimitError`, a `RangeError`, whose `limit` is
+  `'INPUT_LENGTH'`, `bound` 8192 and `index` the string index of the 8,193rd code point, where it
+  was refused as `MAX_LENGTH`. `refusal` answers an `IdentifierLimitRefusal`,
+  `{ limit, bound, index }`, of the same members, and the message names the bound and the index
+  and nothing of the text. A limit is a refusal that no option moves: the receiver stores the text
+  another way, or reads it with another reader
+  ([#62](https://github.com/ltr8-io/ltr8-unicode-identifier/issues/62)).
+- **`minLength` and `maxLength` count the value, not the text.** The value is what the profile's
+  form makes of the text, so under NFC `e` and U+0301 are one code point, which a `maxLength` of 1
+  reads and a `minLength` of 2 refuses, and under `NFKC_CASEFOLD` 128 soft hyphens are none. A
+  text is now judged in this order: the input ceiling; a lone surrogate; the form; the value's
+  length, against `minLength` and then `maxLength`; the profile. So a lone surrogate is refused
+  before a length, where a length was judged first, and a constraint's message says "the value"
+  where it said "the text" ([#30](https://github.com/ltr8-io/ltr8-unicode-identifier/issues/30)).
+- **Catch every refusal of a parse as one.** Each error a parser's `parse` throws is an
+  `IdentifierParserError`, the type
+  `IdentifierSyntaxError | IdentifierConstraintError | IdentifierLimitError`, and
   `isIdentifierParserError(e)` tells one from anything else thrown. Each keeps its host class, a
-  `SyntaxError` or a `RangeError`. A minor version may add a kind of refusal, as it may a rule or a
-  constraint, so a caller that matches every kind keeps a default case. No refusal of this library
-  is a limit, a refusal no option moves, so it has no kind for one
+  `SyntaxError` or a `RangeError`. A minor version may add a kind of refusal, as it may a rule, a
+  constraint or a limit, so a caller that matches every kind keeps a default case
   ([#62](https://github.com/ltr8-io/ltr8-unicode-identifier/issues/62)).
 - Added: a refusal of a length has its `bound`, the `minLength` or `maxLength` in code points the
-  text was held to, on the `IdentifierConstraintError` and on the `IdentifierConstraintRefusal`
+  value was held to, on the `IdentifierConstraintError` and on the `IdentifierConstraintRefusal`
   alike, and `IdentifierConstraintError`'s constructor takes the refusal, as
   `IdentifierSyntaxError`'s does. A message names the bound, as it did
   ([#62](https://github.com/ltr8-io/ltr8-unicode-identifier/issues/62)).

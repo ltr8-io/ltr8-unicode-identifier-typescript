@@ -290,10 +290,10 @@ described there as a temporary placeholder for staged publishing, and no release
 - No runtime dependency outside the ltr8 family. Node 24 or later and current browsers: no Node
   built-in and no DOM API in `src/`, which `tsconfig.json`'s empty `types` enforces.
 - Functions over plain data: a `Unicode`, a profile, a scope, a parser and a violation are records.
-  The one use of a class is an error a caller catches, the two a parser's `parse` throws, whose
+  The one use of a class is an error a caller catches, the three a parser's `parse` throws, whose
   union `IdentifierParserError` has no class of its own: `isIdentifierParserError` stands for
-  catching it (`parser-error.test.ts`). A wrong
-  argument is a `RangeError`, and to a parser what is not of its type at all a `TypeError`.
+  catching it (`parser-error.test.ts`). A wrong argument is a `RangeError`, and to a parser what
+  is not of its type at all a `TypeError`.
 - **A comment says why, never what.** Present tense, current contract: no dates, no "used to", no
   "no longer". An edit deletes the comments it makes untrue.
 - `src/index.ts` is the whole surface, an explicit list, and the one place a comment says what:
@@ -325,19 +325,22 @@ Each is easy to break silently; the test that holds it is named.
   (`identifier-profile.test.ts`). A parser does, and is the only thing that does or that bounds a
   length.
 - A parser is what the hub's `docs/parser.md` says it is (`identifier-parser.test.ts`), and answers
-  the hub's stated cases as they state (`hub/identifier.test.ts`). It judges a length first, in
-  code points, a lone surrogate counting one, before it normalizes, since a host's `normalize` can
-  take seconds over a long text. Its ways in agree with each other and with `identifierViolation`
-  of the normalized text, but for a lone surrogate, which it refuses before the form is applied,
-  whatever the form and the profile. It applies the form once, and does not ask whether the value
-  is in it, which a well-formed text's is. A refusal's index is into the text, or into the value
-  where there is one.
+  the hub's stated cases as they state (`hub/identifier.test.ts`). It judges a text in this order,
+  and refuses it for the first that refuses: (1) the input ceiling, 8,192 code points of the text
+  as it is given, a lone surrogate counting one, a limit judged before the form since a host's
+  `normalize` can take seconds over a long text; (2) a lone surrogate; (3) the form, which refuses
+  nothing; (4) the value's length, against `minLength` and then `maxLength`; (5) the profile. Its
+  ways in agree with each other and with `identifierViolation` of the normalized text, but for a
+  lone surrogate, which it refuses before the form is applied, whatever the form, the lengths and
+  the profile. It applies the form once, and does not ask whether the value is in it, which a
+  well-formed text's is. A refusal's index is into the text, or into the value where there is one.
 - A refusal holds nothing of the input, and is safe to log: a message states the rule and the
-  index, or the option and its bound, and holds no character of the text, quoted or named `U+XXXX`, and no error
-  has a cause. Two members are made of the text and stay while the hub's cases state them: a
-  violation's `codePoint`, and a parser's `value` where the form changed the text. What the caller
-  gave may be stated: a profile's added characters, quoted by ltr8-unicode-units, and a code point
-  of a profile, named `U+XXXX` (`no-input.test.ts`).
+  index, the option and its bound, or the limit's bound and index, and holds no character of the
+  text, quoted or named `U+XXXX`, and no error has a cause. Two members are made of the text and
+  stay while the hub's cases state them: a violation's `codePoint`, and a parser's `value` where
+  the form changed the text. What the caller gave may be stated: a profile's added characters,
+  quoted by ltr8-unicode-units, and a code point of a profile, named `U+XXXX`
+  (`no-input.test.ts`).
 - A skeleton is NFD, the default ignorable code points removed from Unicode 15.1, the mapping, and
   NFD again; a string is not confusable with itself, and a scope reports a pair and never a lone
   name (`skeleton.test.ts`, `confusable-scope.test.ts`).
@@ -378,8 +381,9 @@ Each is easy to break silently; the test that holds it is named.
 - An absent answer is `undefined` where the Java's is `Optional.empty`; a violation with no place
   has no `index` where the Java's is `-1`, and a constraint that is no length would have no `bound`.
 - Every refusal of a parse is an `IdentifierParserError`, a union type and its guard
-  `isIdentifierParserError`, where the Java's is a sealed base class. No refusal of this library is
-  a limit, as the hub's README lists none (`test/hub/identifier.test.ts`).
+  `isIdentifierParserError`, where the Java's is a sealed base class. The hub's README lists one
+  limit, `INPUT_LENGTH`, which is `IdentifierLimitError` here, and the hub's test reads the list
+  and holds every case refused for it to that kind (`test/hub/identifier.test.ts`).
 - A script is its Unicode Character Database long name as a string, JavaScript having no
   `Character.UnicodeScript`; `scriptOf` and `scriptNamed` stand where the Java reads the JDK's.
 - A level, the scripts of a text and `admits` judge a whole text, where the Java also takes a

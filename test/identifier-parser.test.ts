@@ -1,6 +1,8 @@
+import { codePointLength } from '@ltr8/unicode-units';
 import { describe, expect, it } from 'vitest';
 import {
   IdentifierConstraintError,
+  IdentifierLimitError,
   IdentifierSyntaxError,
   identifierParser,
   type IdentifierParser,
@@ -61,6 +63,10 @@ function read(by: IdentifierParser, text: string): unknown {
       const { constraint, bound } = error;
       return bound === undefined ? { constraint } : { constraint, bound };
     }
+    if (error instanceof IdentifierLimitError) {
+      const { limit, bound, index } = error;
+      return { limit, bound, index };
+    }
     throw error;
   }
 }
@@ -73,6 +79,11 @@ function tooShort(bound: number): unknown {
 /** The refusal of a text longer than `maxLength`, which is `bound`. */
 function tooLong(bound: number): unknown {
   return { constraint: 'MAX_LENGTH', bound };
+}
+
+/** The refusal of a text over the input ceiling, whose 8,193rd code point is at `index`. */
+function overCeiling(index = 8192): unknown {
+  return { limit: 'INPUT_LENGTH', bound: 8192, index };
 }
 
 describe('a parser of identifiers', () => {
@@ -188,7 +199,7 @@ describe('a parser of identifiers', () => {
   });
 });
 
-describe('the length of a text', () => {
+describe('the length of a value', () => {
   /** Letters of one to four bytes of UTF-8, each one code point. */
   const LETTERS = ['a', cp(0x5d0), cp(0x4e00), cp(0x10000)];
 
@@ -226,23 +237,35 @@ describe('the length of a text', () => {
     expect(read(parser('NONE', { minLength: 2 }), cp(0x20000))).toEqual(tooShort(2));
   });
 
-  it('counts a lone surrogate as one', () => {
-    countsAs('\uD840', 1);
-    countsAs('\uDC00', 1);
-    countsAs('\uDC00\uD840', 2);
-    countsAs('\uD840\uD840\uDC00', 2);
-    countsAs('\uD840a\uDC00', 3);
-    expect(read(parser('NONE', { maxLength: 1 }), '\uD840')).toEqual({
-      rule: 'NOT_START_CHARACTER',
-      index: 0,
-    });
+  it('is not judged of a text with a lone surrogate, which has no value', () => {
+    for (const [text, index] of [
+      ['\uD840', 0],
+      ['\uDC00\uD840', 0],
+      ['a\uD840', 1],
+      ['ab\uD840\uD840\uDC00', 2],
+    ] as const) {
+      const rule = index === 0 ? 'NOT_START_CHARACTER' : 'NOT_IDENTIFIER_CHARACTER';
+      for (const by of [parser('NONE', { minLength: 6 }), parser('NFC', { maxLength: 1 })]) {
+        expect(read(by, text)).toEqual({ rule, index });
+        expect(by.refusal(text)).toEqual({ rule, index });
+      }
+    }
   });
 
-  it('is of the text and not of the value', () => {
-    expect(parser('NFKC_CASEFOLD', { maxLength: 2 }).parse(cp(0xfb03, 0xfb01))).toBe('ffifi');
+  it('is of the value and not of the text', () => {
+    const folding = parser('NFKC_CASEFOLD', { maxLength: 2 });
+    expect(read(folding, cp(0xfb03, 0xfb01))).toEqual(tooLong(2));
+    expect(read(parser('NFKC_CASEFOLD', { maxLength: 5 }), cp(0xfb03, 0xfb01))).toBe('ffifi');
     const nfc = parser('NFC', { maxLength: 1 });
-    expect(read(nfc, E_AND_ACUTE)).toEqual(tooLong(1));
-    expect(nfc.parse(E_ACUTE)).toBe(E_ACUTE);
+    expect(read(nfc, E_AND_ACUTE)).toBe(E_ACUTE);
+    expect(read(nfc, `${E_AND_ACUTE}${E_AND_ACUTE}`)).toEqual(tooLong(1));
+    expect(read(parser('NFC', { minLength: 2 }), E_AND_ACUTE)).toEqual(tooShort(2));
+    expect(read(parser('NFD', { maxLength: 1 }), E_ACUTE)).toEqual(tooLong(1));
+    // 128 soft hyphens are no value under NFKC_CASEFOLD: below a minLength, and else EMPTY.
+    const hyphens = cp(0xad).repeat(128);
+    expect(read(parser('NFKC_CASEFOLD', { minLength: 1 }), hyphens)).toEqual(tooShort(1));
+    expect(read(parser('NFKC_CASEFOLD'), hyphens)).toEqual({ rule: 'EMPTY', index: 0, value: '' });
+    expect(read(parser('NFKC_CASEFOLD', { maxLength: 1 }), `${hyphens}a${hyphens}`)).toBe('a');
   });
 
   it('is at most 256 unless it is set, and 2,048 where it is', () => {
@@ -255,12 +278,62 @@ describe('the length of a text', () => {
     }
   });
 
-  it('refuses a text before anything else is asked of it', () => {
+  it('refuses a value before the profile is asked of it', () => {
     const by = parser('NONE', { minLength: 2, maxLength: 5 });
     expect(read(by, '1')).toEqual(tooShort(2));
     expect(read(by, '')).toEqual(tooShort(2));
     expect(read(by, '1 2 3 ')).toEqual(tooLong(5));
     expect(read(by, '1 2 3')).toEqual({ rule: 'NOT_START_CHARACTER', index: 0 });
+  });
+});
+
+describe('the input ceiling', () => {
+  /** Letters of one to four bytes of UTF-8, each one code point. */
+  const LETTERS = ['a', cp(0x5d0), cp(0x4e00), cp(0x10000)];
+
+  it('refuses a text of more than 8,192 code points as a limit, whatever the options', () => {
+    for (const letter of LETTERS) {
+      const most = letter.repeat(8192);
+      const index = letter.length * 8192;
+      for (const form of FORMS) {
+        for (const lengths of [{}, { maxLength: 1 }, { minLength: 2048, maxLength: 2048 }]) {
+          const by = parser(form, lengths);
+          expect(read(by, most)).not.toEqual(overCeiling(index));
+          for (const over of [`${most}${letter}`, `${most}!`, `${most}${most}`]) {
+            expect(read(by, over)).toEqual(overCeiling(index));
+            expect(by.refusal(over)).toEqual(overCeiling(index));
+            expect(by.tryParse(over)).toBeUndefined();
+            expect(by.isValid(over)).toBe(false);
+          }
+        }
+      }
+    }
+  });
+
+  it('is judged first: before a lone surrogate, the value and the profile', () => {
+    const by = parser('NFC', { minLength: 2048, maxLength: 2048 });
+    expect(read(by, `\uD840${'a'.repeat(8192)}`)).toEqual(overCeiling());
+    expect(read(by, `${'1'.repeat(8192)}\uDC00`)).toEqual(overCeiling());
+    expect(read(by, `!${E_AND_ACUTE.repeat(4096)}`)).toEqual(overCeiling());
+    expect(read(by, `${'a'.repeat(8191)}\uDC00`)).toEqual({
+      rule: 'NOT_IDENTIFIER_CHARACTER',
+      index: 8191,
+    });
+  });
+
+  it('counts the text, a lone surrogate as one, and not the value', () => {
+    const folding = parser('NFKC_CASEFOLD');
+    expect(read(folding, `a${cp(0xad).repeat(8191)}`)).toBe('a');
+    expect(read(folding, `a${cp(0xad).repeat(8192)}`)).toEqual(overCeiling());
+    expect(read(parser('NFKC'), cp(0xfdfa).repeat(8192))).toEqual(tooLong(256));
+    expect(read(parser('NONE'), '\uD840'.repeat(8192))).toEqual({
+      rule: 'NOT_START_CHARACTER',
+      index: 0,
+    });
+    expect(read(parser('NONE'), '\uD840'.repeat(8193))).toEqual(overCeiling());
+    const pairs = cp(0x10000).repeat(8192);
+    expect(read(parser('NONE'), `${pairs}\uD840`)).toEqual(overCeiling(16_384));
+    expect(read(parser('NONE'), `\uD840${pairs}`)).toEqual(overCeiling(16_383));
   });
 
   it('refuses a long text at once', () => {
@@ -272,8 +345,8 @@ describe('the length of a text', () => {
     for (const form of FORMS) {
       const by = parser(form, { maxLength: 2048 });
       for (let i = 0; i < 250; i++) {
-        expect(by.refusal(marks)).toEqual(tooLong(2048));
-        expect(read(by, marks)).toEqual(tooLong(2048));
+        expect(by.refusal(marks)).toEqual(overCeiling());
+        expect(read(by, marks)).toEqual(overCeiling());
         expect(by.tryParse(marks)).toBeUndefined();
         expect(by.isValid(marks)).toBe(false);
         expect(performance.now() - start).toBeLessThan(2_000);
@@ -338,16 +411,22 @@ describe('the ways in', () => {
 
   it('answer a refusal that is frozen, with a value only where there is one', () => {
     const by = parser('NFC', { maxLength: 4 });
-    const refusals = [by.refusal('a-'), by.refusal(`${E_AND_ACUTE}-`), by.refusal('long-')];
+    const refusals = [
+      by.refusal('a-'),
+      by.refusal(`${E_AND_ACUTE}-`),
+      by.refusal('long-'),
+      by.refusal('a'.repeat(8193)),
+    ];
     expect(refusals.map((each) => Object.keys(each ?? {}))).toEqual([
       ['rule', 'index'],
       ['rule', 'index', 'value'],
       ['constraint', 'bound'],
+      ['limit', 'bound', 'index'],
     ]);
     for (const each of refusals) expect(Object.isFrozen(each)).toBe(true);
   });
 
-  it('throw one of two errors, neither a kind of the other', () => {
+  it('throw one of three errors, none a kind of another', () => {
     const by = parser('NFC', { minLength: 2, maxLength: 4 });
     const thrown = (text: string): unknown => {
       try {
@@ -366,6 +445,13 @@ describe('the ways in', () => {
     expect(constraint).toBeInstanceOf(RangeError);
     expect(constraint).not.toBeInstanceOf(SyntaxError);
     expect(constraint).toMatchObject({ name: 'IdentifierConstraintError' });
+    expect(constraint).not.toBeInstanceOf(IdentifierLimitError);
+    const limit = thrown('a'.repeat(8193));
+    expect(limit).toBeInstanceOf(IdentifierLimitError);
+    expect(limit).toBeInstanceOf(RangeError);
+    expect(limit).not.toBeInstanceOf(SyntaxError);
+    expect(limit).not.toBeInstanceOf(IdentifierConstraintError);
+    expect(limit).toMatchObject({ name: 'IdentifierLimitError' });
   });
 
   it('word a refusal for a person', () => {
@@ -382,8 +468,11 @@ describe('the ways in', () => {
           'identifier',
       }),
     );
-    expect(() => by.parse('a')).toThrow(/^the text is shorter than minLength, 2 code points$/);
-    expect(() => by.parse('abcde')).toThrow(/^the text is longer than maxLength, 4 code points$/);
+    expect(() => by.parse('a')).toThrow(/^the value is shorter than minLength, 2 code points$/);
+    expect(() => by.parse('abcde')).toThrow(/^the value is longer than maxLength, 4 code points$/);
+    expect(() => by.parse(cp(0x10000).repeat(8193))).toThrow(
+      /^the text passes 8192 code points, the most a parser reads, at index 16384$/,
+    );
   });
 
   it('refuse what is not a string', () => {
@@ -399,19 +488,17 @@ describe('the ways in', () => {
   it.each(FORMS)('agree with the violation of the normalized text, %s', (form) => {
     const by = parser(form, { maxLength: 6 });
     const expected = (text: string): unknown => {
-      let codePoints = 0;
       let units = 0;
       let lone = -1;
       for (const character of text) {
         const codePoint = character.codePointAt(0) ?? 0;
         if (lone < 0 && codePoint >= 0xd800 && codePoint <= 0xdfff) lone = units;
         units += character.length;
-        codePoints++;
       }
-      if (codePoints > 6) return tooLong(6);
       if (lone === 0) return { rule: 'NOT_START_CHARACTER', index: 0 };
       if (lone > 0) return { rule: 'NOT_IDENTIFIER_CHARACTER', index: lone };
       const value = normalize(form, text);
+      if (codePointLength(value) > 6) return tooLong(6);
       const violation = identifierViolation(by.options.profile, value);
       if (violation === undefined) return value;
       const { rule, index = 0 } = violation;

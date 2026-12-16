@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   IdentifierConstraintError,
   identifierEnd,
+  IdentifierLimitError,
   identifierParser,
   identifierProfile,
   IdentifierSyntaxError,
@@ -182,8 +183,8 @@ describe('a refusal of a length', () => {
   const parser = identifierParser({ profile: KEBAB, minLength: 30, maxLength: 40 });
 
   it.each([
-    [`${SECRET}${SECRET}`, 'MIN_LENGTH', 30, 'the text is shorter than minLength, 30 code points'],
-    [SECRET.repeat(4), 'MAX_LENGTH', 40, 'the text is longer than maxLength, 40 code points'],
+    [`${SECRET}${SECRET}`, 'MIN_LENGTH', 30, 'the value is shorter than minLength, 30 code points'],
+    [SECRET.repeat(4), 'MAX_LENGTH', 40, 'the value is longer than maxLength, 40 code points'],
   ])('of %j says the bound, and nothing of the text', (text, constraint, bound, message) => {
     const refusal = parser.refusal(text);
     expect(refusal).toEqual({ constraint, bound });
@@ -192,6 +193,23 @@ describe('a refusal of a length', () => {
     expect(Object.keys(error).sort()).toEqual(['bound', 'constraint', 'name']);
     expect('cause' in error).toBe(false);
     expect(error.message).toBe(message);
+  });
+});
+
+describe('a refusal of a limit', () => {
+  it.each(PARSERS)('by %s says the bound and the index, and nothing of the text', (_, parser) => {
+    const text = SECRET.repeat(745) + SECRET.slice(0, 8);
+    expect(text).toHaveLength(8203);
+    const refusal = parser.refusal(text);
+    expect(refusal).toEqual({ limit: 'INPUT_LENGTH', bound: 8192, index: 8192 });
+    const error = thrown(() => parser.parse(text));
+    expect(error).toBeInstanceOf(IdentifierLimitError);
+    expect(Object.keys(error).sort()).toEqual(['bound', 'index', 'limit', 'name']);
+    expect('cause' in error).toBe(false);
+    holdsNothing(error.message, 'the message');
+    expect(error.message).toBe(
+      'the text passes 8192 code points, the most a parser reads, at index 8192',
+    );
   });
 });
 

@@ -32,6 +32,7 @@ describe('the surface of the library', () => {
         'profileStart',
         // A parser of identifiers.
         'IdentifierConstraintError',
+        'IdentifierLimitError',
         'IdentifierSyntaxError',
         'identifierParser',
         'isIdentifierParserError',

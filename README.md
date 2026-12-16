@@ -189,9 +189,17 @@ naming the version that judged, and a profile may not add one, as it may add no 
 ### Which identifier is this text?
 
 `identifierParser({ profile, minLength, maxLength })` makes a parser, once, which then reads a text
-in one call. It judges the text's length, puts the text in the profile's form, judges what that
-makes as `identifierViolation` does, and answers it. Compare and keep the value answered, never the
-text: `e` and U+0301 read, under a profile in NFC, as the one character `é`.
+in one call. It puts the text in the profile's form, judges the length of what that makes and then
+what it is, as `identifierViolation` does, and answers it: the value. Compare and keep the value
+answered, never the text: `e` and U+0301 read, under a profile in NFC, as the one character `é`.
+
+A text is judged in this order, and refused for the first that refuses it:
+
+1. its length against the input ceiling of 8,192 code points, before anything else is asked of it;
+2. a lone surrogate, at the first;
+3. it is put in the profile's form, which refuses nothing;
+4. the value's length against `minLength`, then against `maxLength`;
+5. the value, by the profile.
 
 | Member           | Answers                                                                              |
 | ---------------- | ------------------------------------------------------------------------------------ |
@@ -201,7 +209,7 @@ text: `e` and U+0301 read, under a profile in NFC, as the one character `é`.
 | `refusal(text)`  | why `parse` would refuse the text, with no error made, or `undefined` where it reads |
 | `options`        | what the parser was made with, each default filled in                                |
 
-A refusal is one of two kinds, neither a kind of the other:
+A refusal is one of three kinds, none a kind of another:
 
 - **The text is no identifier of the profile.** `parse` throws an `IdentifierSyntaxError` and
   `refusal` answers a record, each with a `rule`, an `index` and, sometimes, a `value`. The rule is
@@ -209,21 +217,27 @@ A refusal is one of two kinds, neither a kind of the other:
   `'NOT_IDENTIFIER_CHARACTER'` or `'MEDIAL_AT_END'`. `value` is what the form made of the text,
   where that is not the text, and is the one member of a refusal made of the text: the hub's stated
   cases compare it in every port. `index` is the character refused, in the value where there is
-  one, and in the text otherwise. A lone surrogate is refused before anything else of the text,
-  whatever the form would make of it. A minor version may add a rule; a caller that matches every
-  rule keeps a default case.
-- **The parser declines the text's length**, and has judged nothing else of it. `parse` throws an
-  `IdentifierConstraintError` and `refusal` answers a record, each with a `constraint`,
-  `'MIN_LENGTH'` or `'MAX_LENGTH'`, and a `bound`, the `minLength` or `maxLength` the text was held
+  one, and in the text otherwise. A lone surrogate is refused before anything but the input ceiling
+  is asked of the text, whatever the form would make of it. A minor version may add a rule; a
+  caller that matches every rule keeps a default case.
+- **The parser declines the length of the value**, and has judged nothing else of it. `parse`
+  throws an `IdentifierConstraintError` and `refusal` answers a record, each with a `constraint`,
+  `'MIN_LENGTH'` or `'MAX_LENGTH'`, and a `bound`, the `minLength` or `maxLength` the value was held
   to, in code points. A minor version may add a constraint; a caller that matches every constraint
   keeps a default case. A constraint that is no length would have no `bound`, and the member would
   be absent.
+- **The text is more than a parser reads**, a limit that no option moves: store the text another
+  way, or read it with another reader. `parse` throws an `IdentifierLimitError`, a `RangeError`,
+  and `refusal` answers a record, each with a `limit`, `'INPUT_LENGTH'`, a `bound`, 8192, the code
+  points of the text a parser reads, and an `index`, where the text passes it: the string index of
+  its 8,193rd code point. Nothing else of the text was judged. A minor version may add a limit; a
+  caller that matches every limit keeps a default case.
 
-Either error is an `IdentifierParserError`, the type `IdentifierSyntaxError |
-IdentifierConstraintError`, and `isIdentifierParserError(e)` tells one from anything else thrown,
-such as the `RangeError` of options no parser can be made with. `instanceof` narrows over the
-union. A minor version may add a kind of refusal, as it may a rule or a constraint, so a caller that
-matches every kind keeps a default case.
+Each error is an `IdentifierParserError`, the type `IdentifierSyntaxError |
+IdentifierConstraintError | IdentifierLimitError`, and `isIdentifierParserError(e)` tells one from
+anything else thrown, such as the `RangeError` of options no parser can be made with. `instanceof`
+narrows over the union. A minor version may add a kind of refusal, as it may a rule, a constraint or
+a limit, so a caller that matches every kind keeps a default case.
 
 ```ts
 try {
@@ -234,14 +248,18 @@ try {
     e.rule; // 'NOT_START_CHARACTER', and so on
   } else if (e instanceof IdentifierConstraintError) {
     e.constraint; // 'MIN_LENGTH' or 'MAX_LENGTH'
-    e.bound; // the length the text was held to
+    e.bound; // the length the value was held to
+  } else if (e instanceof IdentifierLimitError) {
+    e.limit; // 'INPUT_LENGTH'
+    e.bound; // 8192, the code points a parser reads
+    e.index; // where the text passes it
   }
 }
 ```
 
-A refusal holds nothing else of the text. A message states the rule and the index, or the option
-and its bound, and no error has a cause, so either is safe to log. A caller that shows the text
-quotes it itself:
+A refusal holds nothing else of the text. A message states the rule and the index, the option and
+its bound, or the limit's bound and the index, and no error has a cause, so each is safe to log. A
+caller that shows the text quotes it itself:
 
 ```ts
 import { quote } from '@ltr8/unicode-units';
@@ -249,17 +267,31 @@ import { quote } from '@ltr8/unicode-units';
 const refusal = parser.refusal('a--b');
 if (refusal !== undefined) {
   if ('rule' in refusal) console.log(refusal.rule, quote(refusal.value ?? 'a--b'), refusal.index);
-  else console.log(refusal.constraint);
+  else if ('constraint' in refusal) console.log(refusal.constraint, refusal.bound);
+  else console.log(refusal.limit, refusal.index);
 }
 // NOT_IDENTIFIER_CHARACTER "a--b" 1
 ```
 
-**A length is in code points**, of the text as it is given, so that every port of the library
-refuses the same texts: a character beyond U+FFFF counts one, and so does a lone surrogate. A text
-may be 256 code points unless `maxLength` says otherwise, from 1 to 2,048, and `minLength` is 0
-unless it is set. There is no parser without a bound: it is what keeps the time of a read small,
-whatever the text. The value has no bound of its own, and can be 18 times as many code points as
-the text (U+FDFA in NFKC), so a caller who must bound what it stores checks the value.
+**A length is in code points**, so that every port of the library refuses the same texts: a
+character beyond U+FFFF counts one, and so does a lone surrogate. Two lengths are judged:
+
+- **The value's**, what the form makes of the text, against `minLength` and `maxLength`. A value
+  may be 256 code points unless `maxLength` says otherwise, from 1 to 2,048, and `minLength` is 0
+  unless it is set. The value may be longer or shorter than the text: `e` and U+0301 are one code
+  point in NFC, U+FDFA is 18 in NFKC, and a soft hyphen is none in `NFKC_CASEFOLD`.
+- **The text's**, as it is given, against the input ceiling of 8,192 code points, which no option
+  sets or moves. It bounds what a form is asked to do, and so the time of a read, whatever the
+  text and whatever the parser's options.
+
+The slowest text found at the input ceiling is one letter and 8,191 combining marks in the reverse
+of their canonical order, which the host's normalization sorts in time that grows with the square
+of their number. Spread over many combining classes, a run of marks of each of 24 classes from the
+highest down, a read of it takes about 90 ms under every form; over two classes, about 46 ms under
+each of NFC, NFD, NFKC and NFKD, and 48 ms under `NFKC_CASEFOLD`. Marks that alternate take 23 to
+28 ms, 8,192 of U+FDFA 32 ms under `NFKC_CASEFOLD` and 0.1 ms under NFKC, and letters of ASCII
+0.05 ms or less. A text over the ceiling is refused before its form is asked for, in no time that
+grows with it. Each figure is the best of 60 to 200 reads, on Node 24.3.0 on an Apple M3 Max.
 
 ### Is this character space, or invisible?
 
@@ -376,8 +408,8 @@ host's version does not assign the character.
 | Know the host              | `hostUnicodeVersion`, `detectUnicodeVersion`, `describeHostUnicode`, `hostJudgement`, `DetectedUnicodeVersion`                                                                                           |
 | Declare a profile          | `identifierProfile`, `identifierProfileOf`, `profileIncoherence`, `IdentifierProfile`, `IdentifierProfileDeclaration`, `IdentifierBase`                                                                  |
 | Judge a name               | `identifierViolation`, `identifierEnd`, `Violation`, `ViolationRule`                                                                                                                                     |
-| Read a name                | `identifierParser`, `IdentifierParser`, `IdentifierParserOptions`, `IdentifierSyntaxError`, `IdentifierConstraintError`, `IdentifierParserError`, `isIdentifierParserError`                              |
-| A parser's refusal         | `IdentifierRefusal`, `IdentifierSyntaxRefusal`, `IdentifierConstraintRefusal`, `IdentifierConstraint`                                                                                                    |
+| Read a name                | `identifierParser`, `IdentifierParser`, `IdentifierParserOptions`, `IdentifierSyntaxError`, `IdentifierConstraintError`, `IdentifierLimitError`, `IdentifierParserError`, `isIdentifierParserError`      |
+| A parser's refusal         | `IdentifierRefusal`, `IdentifierSyntaxRefusal`, `IdentifierConstraintRefusal`, `IdentifierConstraint`, `IdentifierLimitRefusal`, `IdentifierLimit`                                                       |
 | A profile's character sets | `profileStart`, `profileContinue`, `profileMedial`, `profileAdmits`, `profileAdds`                                                                                                                       |
 | Normalize                  | `normalize`, `isNormalized`, `nfc`, `isNfc`, `nfd`, `nfkc`, `nfkd`, `nfkcCasefold`, `asciiCasefold`, `Normalization`                                                                                     |
 | Look-alikes                | `Unicode.skeleton`, `confusable`, `firstCollision`, `confusableScope`; `ConfusableScope`, `ConfusableCollision`                                                                                          |
@@ -400,11 +432,11 @@ That is the whole of it. The tables, their encoding and the resolution of script
   outside the text. A value misspelled is refused and never read as another. To a parser, a length
   that is no number, or a text that is no string given to `parse` or `refusal`, is a `TypeError`.
 - **A refusal holds nothing of the input**, but a violation's `codePoint` and a parser's `value`.
-  A message states the rule and the index, or an option and its bound, and names no character of the text, and no
-  error has a cause, so a refusal is safe to log. What a caller gave, a profile's characters and
-  a wrong argument, may be stated. A caller that shows its text quotes it with
-  `@ltr8/unicode-units`' `quote`.
-- **Nothing is refused for you, but by a parser's `parse`.** It throws one of the library's two
+  A message states the rule and the index, an option and its bound, or a limit's bound and the
+  index, and names no character of the text, and no error has a cause, so a refusal is safe to
+  log. What a caller gave, a profile's characters and a wrong argument, may be stated. A caller
+  that shows its text quotes it with `@ltr8/unicode-units`' `quote`.
+- **Nothing is refused for you, but by a parser's `parse`.** It throws one of the library's three
   error classes. Everywhere else a violation or a refusal is a value returned. Which profile, form
   and level apply, and what to do with a refusal, are the caller's policy.
 - **A profile and a `Unicode` are immutable**, and a `Unicode`'s members are functions that hold
