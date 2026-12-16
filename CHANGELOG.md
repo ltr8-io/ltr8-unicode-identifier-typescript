@@ -5,9 +5,21 @@ same in every port; its patch is this port's own.
 
 ## Unreleased
 
+- **Catch every refusal of a parse as one.** Either error a parser's `parse` throws is an
+  `IdentifierParserError`, the type `IdentifierSyntaxError | IdentifierConstraintError`, and
+  `isIdentifierParserError(e)` tells one from anything else thrown. Each keeps its host class, a
+  `SyntaxError` or a `RangeError`. A minor version may add a kind of refusal, as it may a rule or a
+  constraint, so a caller that matches every kind keeps a default case. No refusal of this library
+  is a limit, a refusal no option moves, so it has no kind for one
+  ([#62](https://github.com/ltr8-io/ltr8-unicode-identifier/issues/62)).
+- Added: a refusal of a length has its `bound`, the `minLength` or `maxLength` in code points the
+  text was held to, on the `IdentifierConstraintError` and on the `IdentifierConstraintRefusal`
+  alike, and `IdentifierConstraintError`'s constructor takes the refusal, as
+  `IdentifierSyntaxError`'s does. A message names the bound, as it did
+  ([#62](https://github.com/ltr8-io/ltr8-unicode-identifier/issues/62)).
 - **Read a refusal's rule and index, not its message, and quote the text yourself.** A refusal
   holds nothing of the text, and is safe to log: a message states the rule and the index, or the
-  limit, where 1.0.1's began with the text in single quotes and named the character at fault
+  bound, where 1.0.1's began with the text in single quotes and named the character at fault
   `U+XXXX`. So `identifierViolation(names, '2nd_place').message` is
   `the character at index 0 cannot start an identifier -- its Start characters are XID_Start and "_"`,
   where it was
@@ -32,7 +44,7 @@ same in every port; its patch is this port's own.
   counts them: a character beyond U+FFFF counts one, and so does a lone surrogate. `parse` throws
   an `IdentifierSyntaxError` or an `IdentifierConstraintError`, the package's first error classes,
   and `refusal` answers the same as a record with no error made. No existing function changes, and
-  none has a limit on a length ([#30](https://github.com/ltr8-io/ltr8-unicode-identifier/issues/30),
+  none has a bound on a length ([#30](https://github.com/ltr8-io/ltr8-unicode-identifier/issues/30),
   [#55](https://github.com/ltr8-io/ltr8-unicode-identifier/issues/55)).
 - Changed: the package depends on `@ltr8/unicode-units`, the ltr8 library of a text's units, which
   counts a parser's lengths and quotes a profile's added characters. It depends on nothing outside

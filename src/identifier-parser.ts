@@ -15,8 +15,8 @@ import { normalize } from './normalization.js';
  * The option of a parser that refused a text: `MIN_LENGTH` where the text is fewer code points
  * than `minLength`, `MAX_LENGTH` where it is more than `maxLength`.
  *
- * A minor version may add a constraint;
- * a caller that matches every constraint keeps a default case.
+ * A minor version may add a constraint, or a kind of refusal ({@link IdentifierParserError}); a
+ * caller that matches every constraint keeps a default case.
  */
 export type IdentifierConstraint = 'MIN_LENGTH' | 'MAX_LENGTH';
 
@@ -44,6 +44,12 @@ export interface IdentifierSyntaxRefusal {
 /** The option that refused a text for its length. Nothing else of the text was judged. */
 export interface IdentifierConstraintRefusal {
   readonly constraint: IdentifierConstraint;
+  /**
+   * The length in code points the text was held to: the parser's `minLength` for `MIN_LENGTH`, its
+   * `maxLength` for `MAX_LENGTH`. Every constraint of this library is a length and has one; a
+   * constraint that is no length would have none, and the member would be absent.
+   */
+  readonly bound?: number;
 }
 
 /**
@@ -76,17 +82,40 @@ export class IdentifierSyntaxError extends SyntaxError {
 
 /**
  * Thrown by a parser's `parse` for a text whose length it declines. It says nothing of what the text
- * holds, which was not judged, and so is no {@link IdentifierSyntaxError}, nor one of these. Its
- * message states the limit, and the error has no cause.
+ * holds, which was not judged, and so is no {@link IdentifierSyntaxError}, nor one of these.
+ * `constraint` and `bound` are those of an {@link IdentifierConstraintRefusal}. Its message states
+ * the option and the bound, and the error has no cause.
  */
 export class IdentifierConstraintError extends RangeError {
   override readonly name = 'IdentifierConstraintError';
   readonly constraint: IdentifierConstraint;
+  /** As an {@link IdentifierConstraintRefusal}'s: the length in code points the text was held to. */
+  declare readonly bound?: number;
 
-  constructor(message: string, constraint: IdentifierConstraint) {
+  constructor(message: string, refusal: IdentifierConstraintRefusal) {
     super(message);
-    this.constraint = constraint;
+    this.constraint = refusal.constraint;
+    if (refusal.bound !== undefined) this.bound = refusal.bound;
   }
+}
+
+/**
+ * Every refusal of a text by a parser's `parse`: an {@link IdentifierSyntaxError} where the text is
+ * no identifier of the profile, an {@link IdentifierConstraintError} where the parser declines its
+ * length. Each keeps its own host class, so the union has no class of its own;
+ * {@link isIdentifierParserError} stands for catching it, and `instanceof` narrows over it. A minor
+ * version may add a kind of refusal, as it may a rule or a constraint; a caller that matches every
+ * kind keeps a default case.
+ */
+export type IdentifierParserError = IdentifierSyntaxError | IdentifierConstraintError;
+
+/**
+ * Whether `e` is an {@link IdentifierParserError}: one of its kinds, and not any other
+ * `SyntaxError` or `RangeError`, such as the `RangeError` of options no parser can be made with. It
+ * throws nothing, whatever it is given.
+ */
+export function isIdentifierParserError(e: unknown): e is IdentifierParserError {
+  return e instanceof IdentifierSyntaxError || e instanceof IdentifierConstraintError;
 }
 
 /** What {@link identifierParser} makes a parser of. Each length is in code points. */
@@ -112,7 +141,7 @@ export interface IdentifierParserOptions {
  * text's value is in the form, so nothing is refused as `NOT_NORMALIZED`.
  *
  * A length is of the text as it is given, in code points, which every port of this library counts
- * alike: a character beyond U+FFFF counts one, and so does a lone surrogate. The value has no limit
+ * alike: a character beyond U+FFFF counts one, and so does a lone surrogate. The value has no bound
  * of its own, and may be longer than its text: up to 18 times as many code points, in `NFKC`,
  * `NFKD` and `NFKC_CASEFOLD`.
  *
@@ -148,7 +177,7 @@ export interface IdentifierParser {
 }
 
 const DEFAULT_MAX_LENGTH = 256;
-const MAX_LENGTH_LIMIT = 2048;
+const MAX_LENGTH_CEILING = 2048;
 
 /** A refusal and the message `parse` gives it. */
 interface Refused {
@@ -199,11 +228,11 @@ export function identifierParser(options: IdentifierParserOptions): IdentifierPa
     set.some((each) => each >= 0xd800 && each <= 0xdfff),
   );
   const tooShort: Refused = {
-    refusal: { constraint: 'MIN_LENGTH' },
+    refusal: { constraint: 'MIN_LENGTH', bound: minLength },
     message: `the text is shorter than minLength, ${String(minLength)} code points`,
   };
   const tooLong: Refused = {
-    refusal: { constraint: 'MAX_LENGTH' },
+    refusal: { constraint: 'MAX_LENGTH', bound: maxLength },
     message: `the text is longer than maxLength, ${String(maxLength)} code points`,
   };
   const read = (text: string): string | Refused => {
@@ -223,7 +252,7 @@ export function identifierParser(options: IdentifierParserOptions): IdentifierPa
       if (typeof answer === 'string') return answer;
       throw 'rule' in answer.refusal
         ? new IdentifierSyntaxError(answer.message, answer.refusal)
-        : new IdentifierConstraintError(answer.message, answer.refusal.constraint);
+        : new IdentifierConstraintError(answer.message, answer.refusal);
     },
     tryParse: (text) => {
       const answer = typeof text === 'string' ? read(text) : undefined;
@@ -245,10 +274,10 @@ function string(text: unknown): string {
 function lengthOption(name: string, given: unknown, otherwise: number, least: number): number {
   if (given === undefined) return otherwise;
   if (typeof given !== 'number') throw new TypeError(`${name} must be a number`);
-  // `minLength` is held to `maxLength` as well, so the one limit serves both.
-  if (!Number.isInteger(given) || given < least || given > MAX_LENGTH_LIMIT) {
+  // `minLength` is held to `maxLength` as well, so the one ceiling serves both.
+  if (!Number.isInteger(given) || given < least || given > MAX_LENGTH_CEILING) {
     throw new RangeError(
-      `${name} ${String(given)} is no whole number of code points from ${String(least)} to ${String(MAX_LENGTH_LIMIT)}`,
+      `${name} ${String(given)} is no whole number of code points from ${String(least)} to ${String(MAX_LENGTH_CEILING)}`,
     );
   }
   return given;

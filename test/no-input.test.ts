@@ -182,14 +182,14 @@ describe('a refusal of a length', () => {
   const parser = identifierParser({ profile: KEBAB, minLength: 30, maxLength: 40 });
 
   it.each([
-    [`${SECRET}${SECRET}`, 'MIN_LENGTH', 'the text is shorter than minLength, 30 code points'],
-    [SECRET.repeat(4), 'MAX_LENGTH', 'the text is longer than maxLength, 40 code points'],
-  ])('of %j says the limit, and nothing of the text', (text, constraint, message) => {
+    [`${SECRET}${SECRET}`, 'MIN_LENGTH', 30, 'the text is shorter than minLength, 30 code points'],
+    [SECRET.repeat(4), 'MAX_LENGTH', 40, 'the text is longer than maxLength, 40 code points'],
+  ])('of %j says the bound, and nothing of the text', (text, constraint, bound, message) => {
     const refusal = parser.refusal(text);
-    expect(refusal).toEqual({ constraint });
+    expect(refusal).toEqual({ constraint, bound });
     const error = thrown(() => parser.parse(text));
     expect(error).toBeInstanceOf(IdentifierConstraintError);
-    expect(Object.keys(error).sort()).toEqual(['constraint', 'name']);
+    expect(Object.keys(error).sort()).toEqual(['bound', 'constraint', 'name']);
     expect('cause' in error).toBe(false);
     expect(error.message).toBe(message);
   });

@@ -50,14 +50,16 @@ export {
   type ViolationRule,
 } from './identifier-profile.js';
 
-// A parser of one profile's identifiers: the form, the profile and a limit on the length, in one call.
+// A parser of one profile's identifiers: the form, the profile and a bound on the length, in one call.
 export {
   IdentifierConstraintError,
   IdentifierSyntaxError,
   identifierParser,
+  isIdentifierParserError,
   type IdentifierConstraint,
   type IdentifierConstraintRefusal,
   type IdentifierParser,
+  type IdentifierParserError,
   type IdentifierParserOptions,
   type IdentifierRefusal,
   type IdentifierSyntaxRefusal,

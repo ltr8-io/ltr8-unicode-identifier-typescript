@@ -34,6 +34,7 @@ describe('the surface of the library', () => {
         'IdentifierConstraintError',
         'IdentifierSyntaxError',
         'identifierParser',
+        'isIdentifierParserError',
         // Restriction levels.
         'RESTRICTION_LEVELS',
         'restrictsCharacters',
