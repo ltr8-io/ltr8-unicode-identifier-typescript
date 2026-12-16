@@ -26,7 +26,8 @@ same in every port; its patch is this port's own.
   `IdentifierSyntaxError | IdentifierConstraintError | IdentifierLimitError`, and
   `isIdentifierParserError(e)` tells one from anything else thrown. Each keeps its host class, a
   `SyntaxError` or a `RangeError`. A minor version may add a kind of refusal, as it may a rule, a
-  constraint or a limit, so a caller that matches every kind keeps a default case ([#62](https://github.com/ltr8-io/ltr8-unicode-identifier/issues/62)).
+  constraint or a limit, so a caller that matches every kind keeps a default case
+  ([#62](https://github.com/ltr8-io/ltr8-unicode-identifier/issues/62)).
 - Added: a refusal of a length has its `bound`, the `minLength` or `maxLength` in code points the
   value was held to, on the `IdentifierConstraintError` and on the `IdentifierConstraintRefusal`
   alike, and `IdentifierConstraintError`'s constructor takes the refusal, as

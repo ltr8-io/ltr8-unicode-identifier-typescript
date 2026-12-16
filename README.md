@@ -286,11 +286,12 @@ character beyond U+FFFF counts one, and so does a lone surrogate. Two lengths ar
 
 The slowest text found at the input ceiling is one letter and 8,191 combining marks in the reverse
 of their canonical order, which the host's normalization sorts in time that grows with the square
-of their number: a read of it takes about 46 ms under each of NFC, NFD, NFKC and NFKD, and 48 ms
-under `NFKC_CASEFOLD`. Marks that alternate take 23 to 28 ms, 8,192 of U+FDFA 32 ms under
-`NFKC_CASEFOLD` and 0.1 ms under NFKC, and letters of ASCII 0.05 ms or less. A text over the
-ceiling is refused before its form is asked for, in no time that grows with it. Each figure is the
-best of 200 reads, on Node 24.3.0 on an Apple M3 Max.
+of their number. Spread over many combining classes, a run of marks of each of 24 classes from the
+highest down, a read of it takes about 90 ms under every form; over two classes, about 46 ms under
+each of NFC, NFD, NFKC and NFKD, and 48 ms under `NFKC_CASEFOLD`. Marks that alternate take 23 to
+28 ms, 8,192 of U+FDFA 32 ms under `NFKC_CASEFOLD` and 0.1 ms under NFKC, and letters of ASCII
+0.05 ms or less. A text over the ceiling is refused before its form is asked for, in no time that
+grows with it. Each figure is the best of 60 to 200 reads, on Node 24.3.0 on an Apple M3 Max.
 
 ### Is this character space, or invisible?
 

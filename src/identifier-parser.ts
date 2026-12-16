@@ -115,7 +115,9 @@ export class IdentifierSyntaxError extends SyntaxError {
 export class IdentifierConstraintError extends RangeError {
   override readonly name = 'IdentifierConstraintError';
   readonly constraint: IdentifierConstraint;
-  /** As an {@link IdentifierConstraintRefusal}'s: the length in code points the value was held to. */
+  /**
+   * As an {@link IdentifierConstraintRefusal}'s: the length in code points the value was held to.
+   */
   declare readonly bound?: number;
 
   constructor(message: string, refusal: IdentifierConstraintRefusal) {
