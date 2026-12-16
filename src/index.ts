@@ -53,11 +53,14 @@ export {
 // A parser of one profile's identifiers: the form, the profile and a bound on the length, in one call.
 export {
   IdentifierConstraintError,
+  IdentifierLimitError,
   IdentifierSyntaxError,
   identifierParser,
   isIdentifierParserError,
   type IdentifierConstraint,
   type IdentifierConstraintRefusal,
+  type IdentifierLimit,
+  type IdentifierLimitRefusal,
   type IdentifierParser,
   type IdentifierParserError,
   type IdentifierParserOptions,

@@ -111,7 +111,7 @@ describe('a wrong answer', () => {
       }
     }
     expect(held).toEqual([]);
-    expect(judged).toBeGreaterThan(3 * 1446);
+    expect(judged).toBeGreaterThan(3 * 1486);
   });
 
   it('is one that takes a name that is none for a refusal of the options', () => {
@@ -172,12 +172,12 @@ describe('a suite that is not the one pinned', () => {
 
 describe('the capabilities', () => {
   // No Node that runs the tests carries Unicode 15.0, so what is declared there is asked here.
-  it('mark 257 cases of octets, and 107 more of joiners on a host of Unicode 15.0', () => {
+  it('mark 266 cases of octets, and 107 more of joiners on a host of Unicode 15.0', () => {
     const suite = hubCases(HUB);
     const later = run(suite, LACKS);
-    expect([later.run, later.skipped, later.idle]).toEqual([1553, 257, []]);
+    expect([later.run, later.skipped, later.idle]).toEqual([1593, 266, []]);
     const oldest = run(suite, LACKS_ON_15_0);
-    expect([oldest.run, oldest.skipped, oldest.idle]).toEqual([1446, 364, []]);
+    expect([oldest.run, oldest.skipped, oldest.idle]).toEqual([1486, 373, []]);
     expect(oldest.failures).toEqual([]);
     const joiners = run(suite, { [JOINERS_CAPABILITY]: 'alone' });
     expect(joiners.skipped).toBe(107);

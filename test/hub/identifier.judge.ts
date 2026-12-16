@@ -1,5 +1,7 @@
 import {
   IdentifierConstraintError,
+  type IdentifierLimit,
+  IdentifierLimitError,
   type IdentifierParser,
   identifierParser,
   type IdentifierBase,
@@ -11,15 +13,19 @@ import {
   type Normalization,
 } from '../../src/index.js';
 import {
+  type CaseRefusal,
   codePointIndex,
   type Declarations,
   type Format,
+  hubCases,
   type HubCase,
   type Json,
   judgeOptions,
   judgeRead,
+  type ListedLimit,
   OCTETS_CAPABILITY,
   type OwnCapabilities,
+  suiteLimits,
   type SyntaxRefusal,
 } from './suite.js';
 
@@ -43,6 +49,7 @@ export const IDENTIFIER_FORMATS: Readonly<Record<string, Format>> = {
     ],
     reasons: {
       EMPTY: true,
+      INPUT_LENGTH: true,
       NOT_START_CHARACTER: true,
       JOINER_OUT_OF_CONTEXT: true,
       MEDIAL_AFTER_MEDIAL: true,
@@ -55,6 +62,59 @@ export const IDENTIFIER_FORMATS: Readonly<Record<string, Format>> = {
     refusalValue: true,
   },
 };
+
+/** The hub whose cases these are. */
+export const HUB = 'ltr8-unicode-identifier';
+
+/** Each refusal the hub's README lists as a limit, by the name this port's limit kind gives it. */
+export const PORT_LIMITS: Readonly<Record<string, IdentifierLimit>> = {
+  INPUT_LENGTH: 'INPUT_LENGTH',
+};
+
+/** The bound each limit carries, as the hub's `docs/parser.md` states it. */
+const LIMIT_BOUNDS: Readonly<Record<IdentifierLimit, number>> = { INPUT_LENGTH: 8192 };
+
+let listed: readonly ListedLimit[] | undefined;
+
+/**
+ * The README's list of limits, read once from the pinned hub.
+ *
+ * @throws Error if the README's section of limits is the suite's fault
+ */
+export function listedLimits(): readonly ListedLimit[] {
+  if (listed === undefined) {
+    const read = suiteLimits(hubCases(HUB));
+    if ('fault' in read) throw new Error(`README.md ${read.fault}`);
+    listed = read;
+  }
+  return listed;
+}
+
+/** The refusals the README lists as limits of `format`. */
+function limitsOf(format: string): ReadonlySet<string> {
+  return new Set(
+    listedLimits()
+      .filter((row) => row.reads.includes(format))
+      .map((row) => row.refusal),
+  );
+}
+
+/** A refusal the library threw, as data, or `undefined` where it is none of the library's. */
+function dataOf(thrown: unknown): IdentifierRefusal | undefined {
+  if (thrown instanceof IdentifierSyntaxError) {
+    const { rule, index, value } = thrown;
+    return value === undefined ? { rule, index } : { rule, index, value };
+  }
+  if (thrown instanceof IdentifierConstraintError) {
+    return thrown.bound === undefined
+      ? { constraint: thrown.constraint }
+      : { constraint: thrown.constraint, bound: thrown.bound };
+  }
+  if (thrown instanceof IdentifierLimitError) {
+    return { limit: thrown.limit, bound: thrown.bound, index: thrown.index };
+  }
+  return undefined;
+}
 
 /** The hub's own capability: a case whose answer turns on a joiner that a host of 15.1 admits. */
 export const JOINERS_CAPABILITY = 'joiners';
@@ -147,26 +207,23 @@ export function judgeIdentifier(c: HubCase): readonly string[] {
   const text = c.input;
   if (text === undefined) return ['the case holds no input, and a parser reads a text'];
   const parser = parserOf(c);
-  /** An index is into the value where the refusal has one, and into the text where it has none. */
-  const syntax = (refusal: {
-    readonly rule: string;
-    readonly index: number;
-    readonly value?: string | undefined;
-  }): SyntaxRefusal => ({
-    reason: refusal.rule,
-    index: codePointIndex(refusal.value ?? text, refusal.index),
-    value: refusal.value,
-  });
+  const refused = statedRefusal(c, text);
   const differences = judgeRead<string, IdentifierRefusal>(c, {
     raising: { parse: () => parser.parse(text) },
     optional: { tryParse: () => parser.tryParse(text) },
     boolean: { isValid: () => parser.isValid(text) },
     refusal: { refusal: () => parser.refusal(text) },
-    syntax: (thrown) => (thrown instanceof IdentifierSyntaxError ? syntax(thrown) : undefined),
-    constraint: (thrown) =>
-      thrown instanceof IdentifierConstraintError ? thrown.constraint.toLowerCase() : undefined,
-    refused: (answer) =>
-      'constraint' in answer ? { constraint: answer.constraint.toLowerCase() } : syntax(answer),
+    syntax: (thrown) => {
+      const data = dataOf(thrown);
+      const said = data === undefined ? undefined : refused(data);
+      return said !== undefined && 'reason' in said ? said : undefined;
+    },
+    constraint: (thrown) => {
+      const data = dataOf(thrown);
+      const said = data === undefined ? undefined : refused(data);
+      return said !== undefined && 'constraint' in said ? said.constraint : undefined;
+    },
+    refused,
     differs: (value, accepted) =>
       value === accepted
         ? undefined
@@ -176,6 +233,51 @@ export function judgeIdentifier(c: HubCase): readonly string[] {
   return constraint === undefined
     ? differences
     : [...differences, ...boundDifferences(c, constraint, parser, text)];
+}
+
+/**
+ * How the library's refusal of `text` is stated as the case states one. The README's list of
+ * limits says which refusal is a limit: the library refuses it with its limit kind, of the limit
+ * {@link PORT_LIMITS} names, with its bound and with the index the case states, and with no other
+ * kind. Anything else is stated as a refusal no case states, naming what is wrong, so that the
+ * case fails. An index is into the value where the refusal has one, and into the text otherwise.
+ */
+function statedRefusal(c: HubCase, text: string): (refusal: IdentifierRefusal) => CaseRefusal {
+  const listed = limitsOf(c.format);
+  return (refusal) => {
+    if ('rule' in refusal) {
+      if (listed.has(refusal.rule)) {
+        return { reason: `${refusal.rule} as a syntax error, which is a limit`, index: undefined };
+      }
+      const syntax: SyntaxRefusal = {
+        reason: refusal.rule,
+        index: codePointIndex(refusal.value ?? text, refusal.index),
+        value: refusal.value,
+      };
+      return syntax;
+    }
+    if ('constraint' in refusal) {
+      const name = refusal.constraint.toLowerCase();
+      return listed.has(name)
+        ? { constraint: `${name} as a constraint, which is a limit` }
+        : { constraint: name };
+    }
+    const name = Object.keys(PORT_LIMITS).find(
+      (each) => PORT_LIMITS[each] === refusal.limit && listed.has(each),
+    );
+    if (name === undefined) {
+      return {
+        constraint: `the limit ${refusal.limit}, which the README lists for no ${c.format}`,
+      };
+    }
+    const bound = LIMIT_BOUNDS[refusal.limit];
+    if (refusal.bound !== bound) {
+      return {
+        constraint: `${name} with the bound ${String(refusal.bound)}, not ${String(bound)}`,
+      };
+    }
+    return { reason: name, index: codePointIndex(text, refusal.index) };
+  };
 }
 
 /**
@@ -201,9 +303,10 @@ function boundDifferences(
   } catch (error) {
     thrown = error;
   }
+  const refusal = parser.refusal(text);
   const bounds = {
     parse: thrown instanceof IdentifierConstraintError ? thrown.bound : undefined,
-    refusal: (parser.refusal(text) as { readonly bound?: number } | undefined)?.bound,
+    refusal: refusal !== undefined && 'constraint' in refusal ? refusal.bound : undefined,
   };
   return Object.entries(bounds)
     .filter(([, bound]) => bound !== expected)
