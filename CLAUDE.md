@@ -251,9 +251,10 @@ and on the owner's word for that version of that port, under the rules of the hu
 project at `1.0` with 1.0.1, a patch of its own: there is no 1.0.0 of it.
 
 1. A change sets the version to the release, in `package.json` and `package-lock.json` alike
-   (`npm version <version> --no-git-tag-version`), through a pull request as every change does,
-   and a commit on `main` that states it is tagged `v<version>`, on the owner's word for that
-   version.
+   (`npm version <version> --no-git-tag-version`), gives `CHANGELOG.md`'s `Unreleased` section the
+   version and the day, and the README the version released, through a pull request as every change
+   does. CI is green for that commit on `main`, matched by SHA, and it is tagged `v<version>`, on
+   the owner's word for that version.
 2. Pushing the tag runs the release workflow. It refuses a tag that is not `v` and the version
    `package.json` states, or whose commit is not on `main`, and an npm that cannot stage, runs the
    steps of the CI job, and ends with `npm stage publish --provenance`, under the tag `latest`, or
