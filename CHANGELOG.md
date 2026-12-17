@@ -3,7 +3,7 @@
 What each version of `@ltr8/unicode-identifier` changed. Its `MAJOR.MINOR` is the project's, the
 same in every port; its patch is this port's own.
 
-## Unreleased
+## 1.1.0 - 2026-12-17
 
 - **Name two more versions where your code names each one.** The type `UnicodeVersion` gains
   `'15.0'` and `'15.1'`, so a `Record<UnicodeVersion, ...>`, or a `switch` that must cover the type,

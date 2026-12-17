@@ -21,7 +21,8 @@ equal, and finds names that look alike. It implements three Unicode standards:
 It is the TypeScript port of ltr8-unicode-identifier, one library in several languages, whose hub
 is [ltr8-io/ltr8-unicode-identifier](https://github.com/ltr8-io/ltr8-unicode-identifier). Every
 port answers the same questions, and no port is the reference: the standards are. The project's
-documentation is published at https://ltr8.io.
+documentation is published at https://ltr8.io. The version released is 1.1.0, of the project's
+version 1.1.
 
 It differs from the [Java port](https://github.com/ltr8-io/ltr8-unicode-identifier-java) on purpose
 in answering a property always as its host does, which the next section states.
