@@ -2,12 +2,13 @@ import { describe, expect, it } from 'vitest';
 import {
   IdentifierConstraintError,
   IdentifierLimitError,
-  identifierParser,
+  identifierFormat,
   identifierProfile,
   IdentifierSyntaxError,
   isIdentifierParserError,
   type IdentifierParserError,
 } from '../src/index.js';
+import { refusalOf } from './refusal-of.js';
 
 /**
  * `IdentifierParserError` is every kind of refusal a parser's `parse` throws, and
@@ -15,7 +16,7 @@ import {
  * length the value was held to, and a limit's the figure the text passed.
  */
 
-const parser = identifierParser({
+const parser = identifierFormat({
   profile: identifierProfile({ medial: '-', normalization: 'NFC' }),
   minLength: 2,
   maxLength: 5,
@@ -44,7 +45,7 @@ describe('isIdentifierParserError', () => {
   it('is true of what parse throws, of each kind', () => {
     const kinds = ['2nd', 'a', 'abcdef', 'a'.repeat(8193), `a${'\u0301'.repeat(31)}`].map(
       (text) => {
-        const e = thrownBy(() => parser.parse(text));
+        const e = thrownBy(() => parser.read(text));
         return isIdentifierParserError(e) ? kindOf(e) : 'no IdentifierParserError';
       },
     );
@@ -81,8 +82,8 @@ describe('isIdentifierParserError', () => {
       new SyntaxError('x'),
       new RangeError('x'),
       new TypeError('x'),
-      thrownBy(() => identifierParser({ profile: identifierProfile(), maxLength: 0 })),
-      thrownBy(() => parser.parse(1 as unknown as string)),
+      thrownBy(() => identifierFormat({ profile: identifierProfile(), maxLength: 0 })),
+      thrownBy(() => parser.read(1 as unknown as string)),
       Object.assign(new RangeError('x'), { name: 'IdentifierConstraintError' }),
       Object.assign(new RangeError('x'), { name: 'IdentifierLimitError', limit: 'INPUT_LENGTH' }),
       { name: 'IdentifierSyntaxError', rule: 'EMPTY', index: 0 },
@@ -99,12 +100,12 @@ describe('isIdentifierParserError', () => {
 describe('the bound of a refusal', () => {
   it('is the length a text was held to, thrown and answered as data', () => {
     const answers = ['a', 'abcdef'].map((text) => {
-      const e = thrownBy(() => parser.parse(text));
-      const refusal = parser.refusal(text);
+      const e = thrownBy(() => parser.read(text));
+      const refusal = refusalOf(parser, text);
       return [
         e instanceof IdentifierConstraintError ? [e.constraint, e.bound] : e,
         refusal,
-        parser.tryParse(text),
+        parser.tryRead(text),
         parser.isValid(text),
       ];
     });
@@ -115,39 +116,39 @@ describe('the bound of a refusal', () => {
   });
 
   it('is of the default where maxLength is left out', () => {
-    const by = identifierParser({ profile: identifierProfile() });
-    expect(by.refusal('a'.repeat(257))).toEqual({ constraint: 'MAX_LENGTH', bound: 256 });
-    expect(thrownBy(() => by.parse('a'.repeat(257)))).toMatchObject({ bound: 256 });
+    const by = identifierFormat({ profile: identifierProfile() });
+    expect(refusalOf(by, 'a'.repeat(257))).toEqual({ constraint: 'MAX_LENGTH', bound: 256 });
+    expect(thrownBy(() => by.read('a'.repeat(257)))).toMatchObject({ bound: 256 });
   });
 
   it('is the input ceiling of a limit, thrown and answered as data', () => {
     const text = 'a'.repeat(8193);
-    const e = thrownBy(() => parser.parse(text));
+    const e = thrownBy(() => parser.read(text));
     expect(e instanceof IdentifierLimitError ? [e.limit, e.bound, e.index] : e).toEqual([
       'INPUT_LENGTH',
       8192,
       8192,
     ]);
-    expect(parser.refusal(text)).toEqual({ limit: 'INPUT_LENGTH', bound: 8192, index: 8192 });
-    expect([parser.tryParse(text), parser.isValid(text)]).toEqual([undefined, false]);
+    expect(refusalOf(parser, text)).toEqual({ limit: 'INPUT_LENGTH', bound: 8192, index: 8192 });
+    expect([parser.tryRead(text), parser.isValid(text)]).toEqual([undefined, false]);
   });
 
   it('is the most marks in a row of a limit, thrown and answered as data', () => {
     const text = `ab${'\u0301'.repeat(31)}`;
-    const e = thrownBy(() => parser.parse(text));
+    const e = thrownBy(() => parser.read(text));
     expect(e instanceof IdentifierLimitError ? [e.limit, e.bound, e.index] : e).toEqual([
       'MARKS_IN_A_ROW',
       30,
       2,
     ]);
-    expect(parser.refusal(text)).toEqual({ limit: 'MARKS_IN_A_ROW', bound: 30, index: 2 });
-    expect([parser.tryParse(text), parser.isValid(text)]).toEqual([undefined, false]);
+    expect(refusalOf(parser, text)).toEqual({ limit: 'MARKS_IN_A_ROW', bound: 30, index: 2 });
+    expect([parser.tryRead(text), parser.isValid(text)]).toEqual([undefined, false]);
   });
 
   it('is absent, and no member, where a refusal has none', () => {
     const error = new IdentifierConstraintError('m', { constraint: 'MAX_LENGTH' });
     expect('bound' in error).toBe(false);
     expect(Object.keys(error).sort()).toEqual(['constraint', 'name']);
-    expect('bound' in (thrownBy(() => parser.parse('2nd')) as object)).toBe(false);
+    expect('bound' in (thrownBy(() => parser.read('2nd')) as object)).toBe(false);
   });
 });

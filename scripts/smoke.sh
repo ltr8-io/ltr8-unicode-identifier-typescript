@@ -29,7 +29,8 @@ test "$(ls node_modules | grep -v '^\.' | tr '\n' ' ')" = "@ltr8 " &&
 cat > check.mjs <<'EOF'
 import {
   UNICODE_VERSIONS,
-  identifierParser,
+  STANDARD_IDENTIFIER_FORMAT,
+  identifierFormat,
   identifierProfile,
   identifierViolation,
   normalize,
@@ -44,7 +45,8 @@ const refused = identifierViolation(names, '2nd_place');
 if (refused?.rule !== 'NOT_START_CHARACTER' || refused.index !== 0 || refused.codePoint !== 0x32) {
   throw new Error('ESM: wrong refusal');
 }
-if (identifierParser({ profile: names }).parse('Total') !== 'total') throw new Error('ESM: wrong value');
+if (identifierFormat({ profile: names }).read('Total') !== 'total') throw new Error('ESM: wrong value');
+if (STANDARD_IDENTIFIER_FORMAT.read('[caf\u0065\u0301]', 1, 6) !== 'caf\u00e9') throw new Error('ESM: wrong range');
 if (normalize('NFKC_CASEFOLD', 'Total') !== 'total') throw new Error('ESM: wrong fold');
 if (!UNICODE_VERSIONS.includes(unicodeRuntime().version)) throw new Error('ESM: no host version');
 // Every carried version's tables decode: a Latin word and its Cyrillic look-alike collide.
@@ -59,6 +61,7 @@ if (cjs.unicodeLatest().restrictionLevel('café') !== 'SINGLE_SCRIPT') {
   throw new Error('CommonJS: wrong level');
 }
 if (!cjs.isXidStart(0x61) || cjs.isXidStart(0x31)) throw new Error('CommonJS: wrong property');
+if (cjs.STANDARD_IDENTIFIER_FORMAT.write('total') !== 'total') throw new Error('CommonJS: wrong write');
 EOF
 echo "==> loads as an ES module and as CommonJS"
 node check.mjs

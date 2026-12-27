@@ -50,23 +50,27 @@ export {
   type ViolationRule,
 } from './identifier-profile.js';
 
-// A parser of one profile's identifiers: the form, the profile and a bound on the length, in one call.
+// A format of one profile's identifiers: the form, the profile and a bound on the length, in one
+// object that reads and writes.
 export {
+  IDENTIFIER_READ_REFUSAL,
+  IDENTIFIER_WRITE_REFUSAL,
   IdentifierConstraintError,
   IdentifierLimitError,
   IdentifierSyntaxError,
-  identifierParser,
+  STANDARD_IDENTIFIER_FORMAT,
+  identifierFormat,
   isIdentifierParserError,
   type IdentifierConstraint,
-  type IdentifierConstraintRefusal,
+  type IdentifierFormat,
+  type IdentifierFormatOptions,
   type IdentifierLimit,
-  type IdentifierLimitRefusal,
-  type IdentifierParser,
   type IdentifierParserError,
-  type IdentifierParserOptions,
-  type IdentifierRefusal,
-  type IdentifierSyntaxRefusal,
-} from './identifier-parser.js';
+  type IdentifierReadRefusal,
+  type IdentifierValue,
+  type IdentifierWriteRefusal,
+  type ResolvedIdentifierFormatOptions,
+} from './identifier-format.js';
 
 // Confusable names (UTS #39 §4) and restriction levels (§5.2).
 export type { ConfusableCollision, ConfusableScope } from './skeleton.js';

@@ -1,0 +1,503 @@
+import { describe, expect, it } from 'vitest';
+import {
+  IDENTIFIER_READ_REFUSAL,
+  IDENTIFIER_WRITE_REFUSAL,
+  IdentifierConstraintError,
+  identifierFormat,
+  IdentifierLimitError,
+  identifierProfile,
+  type IdentifierReadRefusal,
+  IdentifierSyntaxError,
+  type IdentifierValue,
+  type IdentifierWriteRefusal,
+  STANDARD_IDENTIFIER_FORMAT,
+} from '../src/index.js';
+import { refusalOf } from './refusal-of.js';
+
+/**
+ * The format of identifiers: its options, its reads of a whole text and of a range, its value
+ * function, its write and the write rule, and the refusals of a caller's it is given.
+ */
+
+const E_AND_ACUTE = 'e\u0301';
+const E_ACUTE = '\u00e9';
+const SOFT_HYPHEN = '\u00ad';
+
+const NAMES = identifierProfile({ startAdd: '_$', medial: '-', normalization: 'NFC' });
+const FOLDED = identifierProfile({ startAdd: '_', normalization: 'NFKC_CASEFOLD' });
+
+function thrown(run: () => unknown): unknown {
+  try {
+    run();
+  } catch (error) {
+    return error;
+  }
+  throw new Error('nothing was thrown');
+}
+
+/** A refusal that records what it is handed, the method's name first. */
+class Handed extends Error {
+  constructor(readonly args: readonly unknown[]) {
+    super('handed');
+  }
+}
+
+const HANDING_READ: IdentifierReadRefusal = {
+  syntax: (...args) => new Handed(['syntax', ...args]),
+  length: (...args) => new Handed(['length', ...args]),
+  limit: (...args) => new Handed(['limit', ...args]),
+};
+
+const HANDING_WRITE: IdentifierWriteRefusal = {
+  syntax: (...args) => new Handed(['syntax', ...args]),
+  length: (...args) => new Handed(['length', ...args]),
+  limit: (...args) => new Handed(['limit', ...args]),
+};
+
+const NEVER = (): never => {
+  throw new Error('a refusal was called');
+};
+const NEVER_READ: IdentifierReadRefusal = { syntax: NEVER, length: NEVER, limit: NEVER };
+const NEVER_WRITE: IdentifierWriteRefusal = { syntax: NEVER, length: NEVER, limit: NEVER };
+
+describe('the format of no option', () => {
+  it('reads the default identifier in NFC of 256 code points at most', () => {
+    expect(STANDARD_IDENTIFIER_FORMAT.options).toStrictEqual({
+      profile: identifierProfile(),
+      minLength: 0,
+      maxLength: 256,
+    });
+    expect(STANDARD_IDENTIFIER_FORMAT.read(`caf${E_AND_ACUTE}`)).toBe(`caf${E_ACUTE}`);
+    expect(STANDARD_IDENTIFIER_FORMAT.isValid('a'.repeat(256))).toBe(true);
+    expect(STANDARD_IDENTIFIER_FORMAT.isValid('a'.repeat(257))).toBe(false);
+    expect(STANDARD_IDENTIFIER_FORMAT.isValid('_a')).toBe(false);
+  });
+
+  it('is frozen, and its options make the same format again', () => {
+    for (const format of [STANDARD_IDENTIFIER_FORMAT, identifierFormat({ profile: NAMES })]) {
+      expect(Object.isFrozen(format)).toBe(true);
+      expect(Object.isFrozen(format.options)).toBe(true);
+      const again = identifierFormat({ ...format.options });
+      expect(again.options).toStrictEqual(format.options);
+      for (const text of ['a', `$${E_AND_ACUTE}`, 'a-b', '-a', '']) {
+        expect(again.tryRead(text)).toBe(format.tryRead(text));
+      }
+    }
+  });
+
+  it('is identifierFormat() and identifierFormat({})', () => {
+    for (const format of [identifierFormat(), identifierFormat({})]) {
+      expect(format.options).toStrictEqual(STANDARD_IDENTIFIER_FORMAT.options);
+    }
+  });
+});
+
+describe('a read of a range', () => {
+  const format = identifierFormat({ profile: NAMES, maxLength: 8 });
+
+  it('reads the range as it would the text it holds, each index into the whole text', () => {
+    const text = `[${E_AND_ACUTE}-b]`;
+    expect(format.read(text, 1, 5)).toBe(`${E_ACUTE}-b`);
+    expect(format.readString(text, 1, 5)).toBe(`${E_AND_ACUTE}-b`);
+    expect(format.tryRead(text, 1, 5)).toBe(`${E_ACUTE}-b`);
+    expect(format.tryReadString(text, 1, 5)).toBe(`${E_AND_ACUTE}-b`);
+    expect(format.isValid(text, 1, 5)).toBe(true);
+    expect(format.isWritable(text, 1, 5)).toBe(true);
+    expect(refusalOf(format, text, 1, 4)).toStrictEqual({ rule: 'MEDIAL_AT_END', index: 3 });
+    expect(refusalOf(format, text, 0, 5)).toStrictEqual({ rule: 'NOT_START_CHARACTER', index: 0 });
+    expect(refusalOf(format, text, 3, 3)).toStrictEqual({ rule: 'EMPTY', index: 3 });
+    expect(refusalOf(format, `xx${'a'.repeat(9)}`, 2)).toStrictEqual({
+      constraint: 'MAX_LENGTH',
+      bound: 8,
+    });
+  });
+
+  it('gives a limit an index into the whole text', () => {
+    const over = `${'!'.repeat(5)}${'a'.repeat(8193)}`;
+    expect(refusalOf(format, over, 5)).toStrictEqual({
+      limit: 'INPUT_LENGTH',
+      bound: 8192,
+      index: 5 + 8192,
+    });
+    const marks = `!!q${'\u0301'.repeat(31)}`;
+    expect(refusalOf(format, marks, 2)).toStrictEqual({
+      limit: 'MARKS_IN_A_ROW',
+      bound: 30,
+      index: 3,
+    });
+  });
+
+  it('agrees with a read of the text it holds, over generated texts', () => {
+    const pieces = ['a', 'B', '_', '$', '-', '1', E_AND_ACUTE, E_ACUTE, '\u0301', ' ', '\u{1F600}'];
+    let state = 7;
+    const next = (below: number) => {
+      state = (state * 48_271) % 2_147_483_647;
+      return state % below;
+    };
+    for (let n = 0; n < 3000; n++) {
+      let text = '';
+      for (let i = next(7); i > 0; i--) text += pieces[next(pieces.length)] ?? '';
+      const given = `\u{1F600}${text}#`;
+      const whole = refusalOf(format, text);
+      const ranged = refusalOf(format, given, 2, 2 + text.length);
+      expect(ranged, JSON.stringify(text)).toStrictEqual(
+        whole !== undefined && 'index' in whole ? { ...whole, index: whole.index + 2 } : whole,
+      );
+      expect(format.tryRead(given, 2, 2 + text.length)).toBe(format.tryRead(text));
+      expect(format.isValid(given, 2, 2 + text.length)).toBe(format.isValid(text));
+    }
+  });
+
+  it('throws RangeError for a range that is none, from every read', () => {
+    const value: IdentifierValue<string> = (_t, _f, _to, v) => v;
+    for (const [from, to] of [
+      [-1, 1],
+      [2, 1],
+      [0, 4],
+      [0.5, 1],
+      [Number.NaN, 1],
+      [0, Number.POSITIVE_INFINITY],
+    ] as const) {
+      const reads: readonly (() => unknown)[] = [
+        () => format.read('abc', from, to),
+        () => format.tryRead('abc', from, to),
+        () => format.readString('abc', from, to),
+        () => format.tryReadString('abc', from, to),
+        () => format.readValue('abc', value, from, to),
+        () => format.tryReadValue('abc', value, from, to),
+        () => format.isValid('abc', from, to),
+        () => format.isWritable('abc', from, to),
+      ];
+      for (const read of reads) expect(read, `${String(from)} ${String(to)}`).toThrow(RangeError);
+    }
+  });
+
+  it('answers undefined and false, quietly, for what is no text, and throws TypeError loudly', () => {
+    for (const text of [undefined, null, 1, {}, ['a']] as unknown as string[]) {
+      expect(format.tryRead(text)).toBeUndefined();
+      expect(format.tryReadString(text)).toBeUndefined();
+      expect(format.tryReadValue(text, () => 1)).toBeUndefined();
+      expect(format.isValid(text)).toBe(false);
+      expect(format.isWritable(text)).toBe(false);
+      expect(() => format.read(text)).toThrow(TypeError);
+      expect(() => format.readString(text)).toThrow(TypeError);
+      expect(() => format.readValue(text, () => 1)).toThrow(TypeError);
+      expect(() => format.write(text)).toThrow(TypeError);
+    }
+  });
+});
+
+describe('a value function', () => {
+  const format = identifierFormat({ profile: NAMES });
+
+  it('is handed the very text, the range and the identifier, once, after the range is judged', () => {
+    const text = `([${E_AND_ACUTE}])`;
+    const calls: unknown[][] = [];
+    const value: IdentifierValue<string> = (...args) => {
+      calls.push(args);
+      return 'made';
+    };
+    expect(format.readValue(text, value, 2, 4)).toBe('made');
+    expect(format.tryReadValue(text, value, 2, 4)).toBe('made');
+    expect(calls).toStrictEqual([
+      [text, 2, 4, E_ACUTE],
+      [text, 2, 4, E_ACUTE],
+    ]);
+    expect(format.readValue('ab', value)).toBe('made');
+    expect(calls.at(-1)).toStrictEqual(['ab', 0, 2, 'ab']);
+    calls.length = 0;
+    expect(() => format.readValue('-a', value)).toThrow(IdentifierSyntaxError);
+    expect(format.tryReadValue('-a', value)).toBeUndefined();
+    expect(calls).toStrictEqual([]);
+  });
+
+  it('may not answer null or undefined, which is the caller fault, a TypeError', () => {
+    for (const none of [null, undefined]) {
+      const value: IdentifierValue<unknown> = () => none;
+      expect(() => format.readValue('a', value)).toThrow(TypeError);
+      expect(() => format.tryReadValue('a', value)).toThrow(TypeError);
+    }
+    for (const value of [undefined, null, {}, 'a'] as unknown as IdentifierValue<string>[]) {
+      expect(() => format.readValue('a', value)).toThrow(TypeError);
+      expect(() => format.tryReadValue('a', value)).toThrow(TypeError);
+      // Before the text is judged: a refused text is no excuse for a function that is none.
+      expect(() => format.readValue('-a', value)).toThrow(TypeError);
+      expect(() => format.tryReadValue('-a', value)).toThrow(TypeError);
+    }
+  });
+});
+
+describe('a write', () => {
+  const format = identifierFormat({ profile: NAMES, minLength: 2, maxLength: 4 });
+
+  it('answers the text as given, which readString reads back, and the identifier read', () => {
+    for (const text of ['ab', `$${E_AND_ACUTE}`, 'a-b', `${E_AND_ACUTE}${E_AND_ACUTE}`]) {
+      expect(format.write(text)).toBe(text);
+      expect(format.readString(format.write(text))).toBe(text);
+      expect(format.read(format.write(text))).toBe(format.read(text));
+    }
+  });
+
+  it('refuses what a read refuses, for the same reason at the same index', () => {
+    for (const text of ['a', 'abcde', '-ab', `a${'\u0301'.repeat(31)}`, 'a'.repeat(8193), '']) {
+      const read = thrown(() => format.read(text));
+      const written = thrown(() => format.write(text));
+      expect(written, JSON.stringify(text.slice(0, 8))).toStrictEqual(read);
+      expect((written as Error).constructor).toBe((read as Error).constructor);
+      expect(format.isWritable(text)).toBe(false);
+    }
+  });
+
+  it('holds over generated texts: what it writes reads back to the same text and value', () => {
+    const plain = identifierFormat({ profile: FOLDED });
+    const pieces = ['A', 'b', '_', E_AND_ACUTE, 'ß', '\ufb01', SOFT_HYPHEN, '1', '\u{1D400}'];
+    let state = 11;
+    const next = (below: number) => {
+      state = (state * 48_271) % 2_147_483_647;
+      return state % below;
+    };
+    let written = 0;
+    for (let n = 0; n < 4000; n++) {
+      let text = '';
+      for (let i = 1 + next(6); i > 0; i--) text += pieces[next(pieces.length)] ?? '';
+      expect(plain.isWritable(text)).toBe(plain.isValid(text));
+      if (!plain.isValid(text)) continue;
+      const out = plain.write(text);
+      expect(plain.readString(out)).toBe(text);
+      expect(plain.read(out)).toBe(plain.read(text));
+      // The identifier read is written as itself, and reads to itself.
+      const value = plain.read(text);
+      expect(plain.read(plain.write(value))).toBe(value);
+      written++;
+    }
+    expect(written).toBeGreaterThan(1000);
+  });
+});
+
+describe("a caller's refusal", () => {
+  it('of a read is handed the very text, the range, the format and the reason', () => {
+    const format = identifierFormat({
+      profile: NAMES,
+      minLength: 2,
+      maxLength: 4,
+      readRefusal: HANDING_READ,
+    });
+    const args = (text: string, from?: number, to?: number) =>
+      (thrown(() => format.read(text, from, to)) as Handed).args;
+    // The form changed the text: the value and the index into it are handed.
+    const formed = `[${E_AND_ACUTE}!]`;
+    expect(args(formed, 1, 4)).toStrictEqual([
+      'syntax',
+      formed,
+      1,
+      4,
+      format,
+      'NOT_IDENTIFIER_CHARACTER',
+      3,
+      `${E_ACUTE}!`,
+      1,
+    ]);
+    // The form did not: no value is handed.
+    expect(args('a!')).toStrictEqual([
+      'syntax',
+      'a!',
+      0,
+      2,
+      format,
+      'NOT_IDENTIFIER_CHARACTER',
+      1,
+      undefined,
+      -1,
+    ]);
+    // A lone surrogate, refused before any form.
+    expect(args(`a${E_AND_ACUTE}\ud800`)).toStrictEqual([
+      'syntax',
+      `a${E_AND_ACUTE}\ud800`,
+      0,
+      4,
+      format,
+      'NOT_IDENTIFIER_CHARACTER',
+      3,
+      undefined,
+      -1,
+    ]);
+    expect(args('abcde')).toStrictEqual(['length', 'abcde', 0, 5, format, 'MAX_LENGTH', 5, 4]);
+    expect(args(`#${E_AND_ACUTE}`, 1)).toStrictEqual([
+      'length',
+      `#${E_AND_ACUTE}`,
+      1,
+      3,
+      format,
+      'MIN_LENGTH',
+      1,
+      2,
+    ]);
+    const over = `#${'a'.repeat(8193)}`;
+    expect(args(over, 1)).toStrictEqual([
+      'limit',
+      over,
+      1,
+      8194,
+      format,
+      'INPUT_LENGTH',
+      8192,
+      8193,
+    ]);
+    expect(args(over, 1)[1]).toBe(over);
+  });
+
+  it('of an emptied range is handed the empty value at 0, and the range start', () => {
+    const format = identifierFormat({ profile: FOLDED, readRefusal: HANDING_READ });
+    const text = `a${SOFT_HYPHEN}${SOFT_HYPHEN}`;
+    expect((thrown(() => format.read(text, 1)) as Handed).args).toStrictEqual([
+      'syntax',
+      text,
+      1,
+      3,
+      format,
+      'EMPTY',
+      1,
+      '',
+      0,
+    ]);
+  });
+
+  it('of a write is handed the caller own text, and the length no text', () => {
+    const format = identifierFormat({ profile: NAMES, maxLength: 4, writeRefusal: HANDING_WRITE });
+    const args = (text: string) => (thrown(() => format.write(text)) as Handed).args;
+    expect(args(`${E_AND_ACUTE}!`)).toStrictEqual([
+      'syntax',
+      `${E_AND_ACUTE}!`,
+      format,
+      'NOT_IDENTIFIER_CHARACTER',
+      2,
+      `${E_ACUTE}!`,
+      1,
+    ]);
+    expect(args('abcde')).toStrictEqual(['length', format, 'MAX_LENGTH', 5, 4]);
+    expect(args(`a${'\u0301'.repeat(31)}`)).toStrictEqual([
+      'limit',
+      `a${'\u0301'.repeat(31)}`,
+      format,
+      'MARKS_IN_A_ROW',
+      30,
+      1,
+    ]);
+  });
+
+  it('is called by no quiet read and no check', () => {
+    const format = identifierFormat({
+      profile: NAMES,
+      maxLength: 4,
+      readRefusal: NEVER_READ,
+      writeRefusal: NEVER_WRITE,
+    });
+    for (const text of ['-a', 'abcde', 'a'.repeat(8193), `a${'\u0301'.repeat(31)}`, '', '\ud800']) {
+      expect(format.tryRead(text)).toBeUndefined();
+      expect(format.tryReadString(text)).toBeUndefined();
+      expect(format.tryReadValue(text, () => 1)).toBeUndefined();
+      expect(format.isValid(text)).toBe(false);
+      expect(format.isWritable(text)).toBe(false);
+    }
+  });
+
+  it("words its own message by spreading the library's for the rest", () => {
+    const format = identifierFormat({
+      profile: NAMES,
+      readRefusal: {
+        ...IDENTIFIER_READ_REFUSAL,
+        syntax: (text, from, to, _format, rule, index) =>
+          new SyntaxError(
+            `${JSON.stringify(text.slice(from, to))}: ${rule} at ${String(index - from)}`,
+          ),
+      },
+    });
+    expect(() => format.read('(-a)', 1, 3)).toThrow('"-a": NOT_START_CHARACTER at 0');
+    expect(() => format.read('a'.repeat(257))).toThrow(IdentifierConstraintError);
+  });
+
+  it('words a refusal of a range as it words the text the range holds, at its index', () => {
+    const whole = thrown(() => STANDARD_IDENTIFIER_FORMAT.read('2a')) as Error;
+    const ranged = thrown(() => STANDARD_IDENTIFIER_FORMAT.read('((2a', 2)) as Error;
+    expect(whole.message).toMatch(/^the character at index 0 cannot start an identifier -- /);
+    expect(ranged.message).toBe(whole.message.replace('index 0', 'index 2'));
+  });
+
+  it("is the library's where none is given: errors that hold nothing of the text, frozen", () => {
+    expect(Object.isFrozen(IDENTIFIER_READ_REFUSAL)).toBe(true);
+    expect(Object.isFrozen(IDENTIFIER_WRITE_REFUSAL)).toBe(true);
+    const secret = 'Zq7Wv3KxPm9';
+    const format = identifierFormat({ profile: NAMES, maxLength: 8 });
+    for (const text of [`${secret}!`, `${secret}${secret}`, `-${secret}`, secret.repeat(800)]) {
+      for (const error of [thrown(() => format.read(text)), thrown(() => format.write(text))]) {
+        expect(
+          error instanceof IdentifierSyntaxError ||
+            error instanceof IdentifierConstraintError ||
+            error instanceof IdentifierLimitError,
+        ).toBe(true);
+        expect((error as Error).message).not.toContain(secret.slice(0, 4));
+        expect(JSON.stringify(Object.entries(error as object))).not.toContain(secret.slice(0, 4));
+      }
+    }
+    // A library refusal handed arguments directly words them as the format's read does.
+    const error = IDENTIFIER_READ_REFUSAL.syntax(
+      '(a!)',
+      1,
+      3,
+      format,
+      'NOT_IDENTIFIER_CHARACTER',
+      2,
+      undefined,
+      -1,
+    );
+    expect(error).toStrictEqual(thrown(() => format.read('(a!)', 1, 3)));
+    expect(error.message).toBe((thrown(() => format.read('(a!)', 1, 3)) as Error).message);
+  });
+});
+
+describe('options a format cannot be made with', () => {
+  it('are refused, a RangeError for a value out of range and a TypeError for one of no type', () => {
+    const ranges: readonly object[] = [
+      { maxLength: 0 },
+      { maxLength: 2049 },
+      { minLength: -1 },
+      { minLength: 2049 },
+      { minLength: 5, maxLength: 4 },
+      { minLength: 1.5 },
+      { maxLength: Number.NaN },
+    ];
+    for (const options of ranges) {
+      expect(() => identifierFormat(options), JSON.stringify(options)).toThrow(RangeError);
+    }
+    const types: readonly unknown[] = [
+      null,
+      1,
+      'a',
+      { maxLength: '4' },
+      { minLength: 1n },
+      { profile: 'NFC' },
+      { profile: null },
+      { readRefusal: {} },
+      { readRefusal: null },
+      { readRefusal: { ...IDENTIFIER_READ_REFUSAL, limit: 1 } },
+      { writeRefusal: { syntax: NEVER, length: NEVER } },
+    ];
+    for (const options of types) {
+      expect(() => identifierFormat(options as never), String(options)).toThrow(TypeError);
+    }
+  });
+
+  it('include a refusal lacking a method, which does not compile', () => {
+    // @ts-expect-error a read refusal has three methods
+    const lacking: IdentifierReadRefusal = { syntax: NEVER, length: NEVER };
+    expect(() => identifierFormat({ readRefusal: lacking })).toThrow(TypeError);
+  });
+
+  it('include an incoherent profile, a RangeError', () => {
+    expect(() =>
+      identifierFormat({
+        profile: { ...identifierProfile(), startBase: 'NONE' },
+      }),
+    ).toThrow(RangeError);
+  });
+});

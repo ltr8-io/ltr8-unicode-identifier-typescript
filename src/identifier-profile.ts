@@ -219,7 +219,7 @@ export function profileAdds(profile: IdentifierProfile, codePoint: number): bool
 /**
  * The rule a {@link Violation} is of.
  *
- * A minor version may add a reason, or a kind of refusal of a parser's `parse`
+ * A minor version may add a reason, or a kind of refusal of a format's reads
  * (`IdentifierParserError`); a caller that matches every reason keeps a default case.
  */
 export type ViolationRule =
@@ -351,7 +351,7 @@ export function identifierViolation(
 }
 
 /**
- * {@link identifierViolation} of a text in `profile`'s form, which is not checked: `identifier-parser.ts`
+ * {@link identifierViolation} of a text in `profile`'s form, which is not checked: `identifier-format.ts`
  * puts it there, and would pay to normalize it again.
  */
 export function shapeViolation(profile: IdentifierProfile, text: string): Violation | undefined {
