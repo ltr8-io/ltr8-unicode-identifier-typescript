@@ -29,8 +29,8 @@ maxLength })` is `identifierFormat({ profile, minLength, maxLength })`; `parse` 
   `limit`, each answering the error to throw, with the library's own `IDENTIFIER_READ_REFUSAL` and
   `IDENTIFIER_WRITE_REFUSAL`, and their types `IdentifierReadRefusal` and `IdentifierWriteRefusal`.
   A read's is handed the very string, the range, the format and the reason; a syntax refusal also
-  the value the form made and the index into it, where the form changed the text; a length refusal
-  the value's length in code points. A write's `length` is handed no text.
+  the value the form made and the index into it, where the form changed the text, and otherwise
+  `undefined` for each; a length refusal the value's length in code points. A write's `length` is handed no text.
 - Changed: a value function that answers `null` or `undefined` is a `TypeError`. No 1.1 read took
   one.
 - Changed: the messages of `IdentifierConstraintError` and `IdentifierLimitError` name the format,

@@ -235,6 +235,14 @@ past 30, the identifier a format answers is refused when it is written or read a
 marks in a row, below). A JavaScript string is immutable and has no builder, so a write answers the
 text and the caller joins it.
 
+`isWritable`, like `isValid`, never throws for what it is given: it answers `false` for what is no
+string, where `write` throws a `TypeError`. A range that is not one is the caller's fault, and
+throws a `RangeError` from `isWritable` as from every read.
+
+Every figure a format answers or hands a refusal is a `number`, since every value one can take is a
+safe integer: an index, `from` and `to`, a count and a bound, each at most 65,536. No figure is a
+`bigint`.
+
 A refusal is one of three kinds, none a kind of another:
 
 - **The text is no identifier of the profile.** A read throws an `IdentifierSyntaxError`, with a
@@ -311,9 +319,9 @@ index into the whole string; a write's `syntax` and `limit` the caller's own str
 | write `limit(text, format, limit, bound, index)`                      | the text passes a limit                               |
 
 `value` is what the profile's form made of the range, where that is not the text the range holds,
-and `valueIndex` the index of the character refused in it; otherwise `value` is `undefined` and
-`valueIndex` -1, and so wherever the range holds a lone surrogate. An `EMPTY` of a range the form
-emptied is handed the value `''` at 0. A caller that shows the text quotes it itself:
+and `valueIndex` the index of the character refused in it; otherwise each is `undefined`, and so
+wherever the range holds a lone surrogate. An `EMPTY` of a range the form emptied is handed the
+value `''` at 0. A caller that shows the text quotes it itself:
 
 ```ts
 import { quote } from '@ltr8/unicode-units';
@@ -535,7 +543,8 @@ That is the whole of it. The tables, their encoding and the resolution of script
   Unicode version judged, and names no character of the text, where the Java's says no more than
   the rule and the index.
 - An absent answer is `undefined` where the Java's is `Optional.empty`, and a violation with no
-  place has no `index` where the Java's is `-1`.
+  place has no `index` where the Java's is `-1`. So a refusal of a range the form left as it was
+  is handed `valueIndex` `undefined`, where the Java's is handed -1.
 - A script is its Unicode Character Database name as a string, JavaScript having no
   `Character.UnicodeScript`.
 - A level, the scripts of a text and `admits` judge a whole text, where the Java also takes a

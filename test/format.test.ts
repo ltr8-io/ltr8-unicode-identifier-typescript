@@ -307,7 +307,7 @@ describe("a caller's refusal", () => {
       'NOT_IDENTIFIER_CHARACTER',
       1,
       undefined,
-      -1,
+      undefined,
     ]);
     // A lone surrogate, refused before any form.
     expect(args(`a${E_AND_ACUTE}\ud800`)).toStrictEqual([
@@ -319,7 +319,7 @@ describe("a caller's refusal", () => {
       'NOT_IDENTIFIER_CHARACTER',
       3,
       undefined,
-      -1,
+      undefined,
     ]);
     expect(args('abcde')).toStrictEqual(['length', 'abcde', 0, 5, format, 'MAX_LENGTH', 5, 4]);
     expect(args(`#${E_AND_ACUTE}`, 1)).toStrictEqual([
@@ -448,7 +448,7 @@ describe("a caller's refusal", () => {
       'NOT_IDENTIFIER_CHARACTER',
       2,
       undefined,
-      -1,
+      undefined,
     );
     expect(error).toStrictEqual(thrown(() => format.read('(a!)', 1, 3)));
     expect(error.message).toBe((thrown(() => format.read('(a!)', 1, 3)) as Error).message);

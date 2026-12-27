@@ -234,7 +234,7 @@ export interface IdentifierReadRefusal {
    *   holds; otherwise `undefined`, and so wherever the range holds a lone surrogate, which is
    *   refused before any form
    * @param valueIndex the string index of the character refused in `value`: 0 for an `EMPTY` of a
-   *   range the form emptied, and -1 where `value` is `undefined`
+   *   range the form emptied, and `undefined` where `value` is
    */
   syntax(
     text: string,
@@ -244,7 +244,7 @@ export interface IdentifierReadRefusal {
     rule: ViolationRule,
     index: number,
     value: string | undefined,
-    valueIndex: number,
+    valueIndex: number | undefined,
   ): Error;
   /**
    * The value, the range in the profile's form, has a length the format declines. Nothing else of
@@ -293,7 +293,7 @@ export interface IdentifierWriteRefusal {
     rule: ViolationRule,
     index: number,
     value: string | undefined,
-    valueIndex: number,
+    valueIndex: number | undefined,
   ): Error;
   length(
     format: IdentifierFormat,
@@ -446,14 +446,14 @@ function syntaxMessage(
   rule: ViolationRule,
   index: number,
   value: string | undefined,
-  valueIndex: number,
+  valueIndex: number | undefined,
 ): string {
   const judged = value ?? text.slice(from, to);
   const violation =
     value === undefined
       ? (loneSurrogateViolation(judged) ?? shapeViolation(profile, judged))
       : shapeViolation(profile, judged);
-  const at = value === undefined ? index - from : valueIndex;
+  const at = value === undefined ? index - from : (valueIndex ?? 0);
   if (violation?.rule !== rule || (violation.index ?? 0) !== (rule === 'EMPTY' ? 0 : at)) {
     return detail(rule, index);
   }
@@ -491,7 +491,7 @@ export const IDENTIFIER_READ_REFUSAL: IdentifierReadRefusal = Object.freeze({
     rule: ViolationRule,
     index: number,
     value: string | undefined,
-    valueIndex: number,
+    valueIndex: number | undefined,
   ) =>
     new IdentifierSyntaxError(
       syntaxMessage(format.options.profile, text, from, to, rule, index, value, valueIndex),
@@ -525,7 +525,7 @@ export const IDENTIFIER_WRITE_REFUSAL: IdentifierWriteRefusal = Object.freeze({
     rule: ViolationRule,
     index: number,
     value: string | undefined,
-    valueIndex: number,
+    valueIndex: number | undefined,
   ) =>
     new IdentifierSyntaxError(
       syntaxMessage(format.options.profile, text, 0, text.length, rule, index, value, valueIndex),
@@ -555,7 +555,7 @@ type Judged =
       readonly rule: ViolationRule;
       readonly index: number;
       readonly formed: string | undefined;
-      readonly valueIndex: number;
+      readonly valueIndex: number | undefined;
     };
 
 /** A refusal found by a quiet read, which looks no further for where it is. */
@@ -604,7 +604,7 @@ export function identifierFormat(options: IdentifierFormatOptions = {}): Identif
     const lone = loneSurrogateViolation(given);
     if (lone === undefined) return undefined;
     const index = (lone.index ?? 0) + from;
-    return { rule: lone.rule, index, formed: undefined, valueIndex: -1 };
+    return { rule: lone.rule, index, formed: undefined, valueIndex: undefined };
   };
 
   /**
@@ -658,7 +658,7 @@ export function identifierFormat(options: IdentifierFormatOptions = {}): Identif
         rule: lone.rule,
         index: (lone.index ?? 0) + from,
         formed: undefined,
-        valueIndex: -1,
+        valueIndex: undefined,
       };
     }
     if (violation === undefined) return { value };
@@ -670,7 +670,7 @@ export function identifierFormat(options: IdentifierFormatOptions = {}): Identif
     const { rule } = violation;
     const valueIndex = violation.index ?? 0;
     if (value === given)
-      return { rule, index: valueIndex + from, formed: undefined, valueIndex: -1 };
+      return { rule, index: valueIndex + from, formed: undefined, valueIndex: undefined };
     if (rule === 'EMPTY') return { rule, index: from, formed: value, valueIndex: 0 };
     const index = writtenIndex(given, profile.normalization, value, valueIndex) + from;
     return { rule, index, formed: value, valueIndex };
