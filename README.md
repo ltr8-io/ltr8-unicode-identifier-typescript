@@ -200,8 +200,12 @@ library's refusals. `STANDARD_IDENTIFIER_FORMAT` is the format of no option.
 A profile is best made by `identifierProfile` or `identifierProfileOf`. One made by hand is checked
 where the format is made, each member read once: a base or a form none this library has is a
 `RangeError`, and a set that is no array of whole numbers a `TypeError`, or a `RangeError` for a
-number that is no code point. A read never meets a bad profile. A set out of order is read as the
-set it holds, in a frozen copy of the profile, which is the one `options.profile` answers.
+number that is no code point. The format keeps no object of the caller's, a profile of the
+library's included: what was read is copied into a fresh frozen profile, each set a fresh frozen
+array, sorted and distinct, and that copy is the one `options.profile` answers and every read
+judges by. So a read never meets a bad profile: a getter, a proxy or an accessor in a set that
+answers otherwise after the format is made changes nothing of it, and no method of a set of the
+caller's is called.
 
 A text is judged in this order, and refused for the first that refuses it:
 
@@ -313,7 +317,9 @@ its bound, or the limit's bound and the index, and no error has a cause, so each
 A format throws what its refusal answers. `readRefusal` and `writeRefusal` are objects of three
 functions, each answering the error to throw, and each called only where a read or a write that
 throws refuses: a quiet read and a check call none. The library's are `IDENTIFIER_READ_REFUSAL` and
-`IDENTIFIER_WRITE_REFUSAL`, frozen; a caller that words one kind spreads them for the rest. A
+`IDENTIFIER_WRITE_REFUSAL`, frozen; a caller that words one kind spreads them for the rest. Each
+method is read once, where the format is made, and called with the caller's object as `this`; a
+method changed after, or a getter that answers another function, changes nothing of the format. A
 read's refusal is handed the very string the read was given, the range and the format, and each
 index into the whole string; a write's `syntax` and `limit` the caller's own string, and its
 `length` no text.

@@ -376,9 +376,10 @@ Each is easy to break silently; the test that holds it is named.
   (`invalid-input.test.ts`).
 - What is kept and handed to every caller is frozen: the lists of versions and levels, a `Unicode`,
   a scope, a profile and its sets, a format with its options, the library's refusals, the scripts
-  of a code point (`surface.test.ts`). A profile given to a format by hand is checked where the
-  format is made, each member read once, and copied into a frozen one where it is not one already
-  (`format.test.ts`).
+  of a code point (`surface.test.ts`). A profile given to a format is checked where the format is
+  made, each member read once, and always copied into a fresh frozen one, which the format keeps:
+  no object of the caller's is kept, since a frozen object, a frozen array or a proxy is no proof
+  of data (`format.test.ts`). A refusal's methods are read once, at the same place.
 - NFC and NFD need no table because Unicode's normalization stability policy freezes a
   character's canonical decomposition once encoded; text below U+0300 is NFC by construction,
   which the fast path of `nfc` and `isNfc` stands on (`normalization-forms.test.ts`).

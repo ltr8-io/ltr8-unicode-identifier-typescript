@@ -490,7 +490,8 @@ describe('the options of a parser', () => {
     const profile = identifierProfile();
     const by = identifierFormat({ profile });
     expect(by.options).toEqual({ profile, minLength: 0, maxLength: 256 });
-    expect(by.options.profile).toBe(profile);
+    // The format keeps a copy of the profile, and not the caller's object.
+    expect(by.options.profile).not.toBe(profile);
     expect(parser('NFC', { minLength: 257, maxLength: 257 }).options).toMatchObject({
       minLength: 257,
       maxLength: 257,

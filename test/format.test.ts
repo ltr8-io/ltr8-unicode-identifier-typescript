@@ -592,8 +592,11 @@ describe('the fix round', () => {
     expect(fromFrozen.options.profile).not.toBe(frozen);
     expect(fromFrozen.options.profile.startAdd).toStrictEqual([0x24, 0x5f]);
     expect(fromFrozen.isValid('$a')).toBe(true);
-    // A profile the library made is kept as it is.
-    expect(identifierFormat({ profile: NAMES }).options.profile).toBe(NAMES);
+    // A profile the library made is copied too: the format keeps no object of the caller's.
+    const fromNames = identifierFormat({ profile: NAMES }).options.profile;
+    expect(fromNames).not.toBe(NAMES);
+    expect(fromNames).toStrictEqual(NAMES);
+    expect(Object.isFrozen(fromNames) && Object.isFrozen(fromNames.startAdd)).toBe(true);
     // A profile whose member is a getter is read once, at the factory.
     let reads = 0;
     const shifting = {
@@ -607,5 +610,187 @@ describe('the fix round', () => {
     expect(format.isValid('a')).toBe(true);
     expect(format.read('a')).toBe('a');
     expect(reads).toBe(1);
+  });
+});
+
+/** What a call answers, or the error it throws. */
+function outcome(run: () => unknown): unknown {
+  try {
+    return run();
+  } catch (error) {
+    return error;
+  }
+}
+
+/** An object whose `name` answers each of `values` in turn, the last again after them. */
+function turning<T extends object>(base: T, name: string, values: readonly unknown[]): T {
+  let asked = 0;
+  return Object.defineProperty({ ...base }, name, {
+    enumerable: true,
+    get: () => values[Math.min(asked++, values.length - 1)],
+  });
+}
+
+/** The answers of a format to a few texts: reads, checks and a write, or what each throws. */
+function answers(format: ReturnType<typeof identifierFormat>): unknown[] {
+  return ['_a', '1a', E_AND_ACUTE, 'a-b', 'ab', 'a'.repeat(5)].flatMap((text) => [
+    outcome(() => format.read(text)),
+    format.isValid(text),
+    format.isWritable(text),
+    outcome(() => format.write(text)),
+  ]);
+}
+
+describe('the second fix round', () => {
+  /** A switch a forged profile reads, and three forgeries over it. */
+  function forgeries() {
+    const live = { form: 'NFC' as unknown, start: 0x5f as unknown };
+    const base = identifierProfile({ startAdd: '_', normalization: 'NFC' });
+    // A getter inherited under a frozen object of own data.
+    const inheritedFrom = Object.create(null, {
+      normalization: { get: () => live.form },
+      startAdd: { get: () => [live.start] },
+    }) as object;
+    const { normalization: _n, startAdd: _s, ...own } = base;
+    const inherited = Object.freeze(Object.assign(Object.create(inheritedFrom) as object, own));
+    // A proxy over a frozen target that lacks the members it answers.
+    const proxied = new Proxy(Object.freeze({ ...own }), {
+      get: (target, key): unknown =>
+        key === 'normalization'
+          ? live.form
+          : key === 'startAdd'
+            ? [live.start]
+            : Reflect.get(target, key),
+    });
+    // A frozen set that holds an accessor at an index.
+    const set: number[] = [0];
+    Object.defineProperty(set, 0, { get: () => live.start, enumerable: true });
+    Object.freeze(set);
+    const indexed = Object.freeze({ ...base, startAdd: set });
+    return { live, profiles: { inherited, proxied, indexed } };
+  }
+
+  it('a format keeps no profile of the caller: each forgery switched after build changes nothing', () => {
+    for (const name of ['inherited', 'proxied', 'indexed'] as const) {
+      const { live, profiles } = forgeries();
+      const format = identifierFormat({ profile: profiles[name] as never });
+      const before = answers(format);
+      const stated = JSON.stringify(format.options);
+      expect(format.read('_a'), name).toBe('_a');
+      expect(format.isValid('1a'), name).toBe(false);
+      for (const [form, start] of [
+        ['NONE', 0x31],
+        ['BOGUS', Number.NaN],
+        ['NFKC', -1],
+      ] as const) {
+        live.form = form;
+        live.start = start;
+        expect(answers(format), `${name} ${form}`).toStrictEqual(before);
+        expect(JSON.stringify(format.options), name).toBe(stated);
+      }
+      expect(Object.isFrozen(format.options.profile.startAdd)).toBe(true);
+    }
+  });
+
+  it("a frozen set's own methods are never called, at build or at a read", () => {
+    const calls: string[] = [];
+    const set = [0x24, 0x5f];
+    const medial = [0x2d];
+    for (const method of ['filter', 'some', 'every', 'map', 'includes', 'indexOf', 'forEach']) {
+      Object.defineProperty(set, method, {
+        value: (...args: unknown[]) => {
+          calls.push(method);
+          return (Array.prototype as unknown as Record<string, (...a: unknown[]) => unknown>)[
+            method
+          ]?.apply(set, args);
+        },
+      });
+    }
+    Object.defineProperty(set, Symbol.iterator, {
+      value: () => {
+        calls.push('iterator');
+        return [][Symbol.iterator]();
+      },
+    });
+    Object.freeze(set);
+    Object.setPrototypeOf(medial, Object.getPrototypeOf(set) as object);
+    for (const key of Reflect.ownKeys(set)) {
+      if (key !== 'length' && key !== '0' && key !== '1') {
+        Object.defineProperty(medial, key, Object.getOwnPropertyDescriptor(set, key) ?? {});
+      }
+    }
+    Object.freeze(medial);
+    const profile = Object.freeze({ ...NAMES, startAdd: set, medial });
+    const format = identifierFormat({ profile });
+    expect(format.read('$a')).toBe('$a');
+    expect(outcome(() => format.read('1a'))).toBeInstanceOf(IdentifierSyntaxError);
+    expect(format.isValid('_a')).toBe(true);
+    expect(format.write('_a')).toBe('_a');
+    expect(calls).toStrictEqual([]);
+  });
+
+  it('a factory reads each option once, and builds the format of the first value it read', () => {
+    const turns: readonly (readonly [string, readonly unknown[]])[] = [
+      ['profile', [NAMES, FOLDED]],
+      ['profile', [NAMES, { startBase: 'BOGUS' }]],
+      ['minLength', [2, 9_000]],
+      ['maxLength', [4, 100_000]],
+      ['maxLength', [4, 0]],
+      ['maxLength', [100_000, 4]],
+      ['readRefusal', [IDENTIFIER_READ_REFUSAL, null]],
+      ['writeRefusal', [IDENTIFIER_WRITE_REFUSAL, {}]],
+    ];
+    for (const [name, values] of turns) {
+      const built = outcome(() => identifierFormat(turning({}, name, values)));
+      const first = outcome(() => identifierFormat({ [name]: values[0] }));
+      if (first instanceof Error) {
+        expect(built, name).toBeInstanceOf(Error);
+        continue;
+      }
+      const made = built as ReturnType<typeof identifierFormat>;
+      const expected = first as ReturnType<typeof identifierFormat>;
+      expect(made.options, name).toStrictEqual(expected.options);
+      expect(answers(made), name).toStrictEqual(answers(expected));
+    }
+  });
+
+  it('a refusal method reassigned after the format is made changes nothing', () => {
+    const mine = { ...IDENTIFIER_READ_REFUSAL, syntax: () => new SyntaxError('first') };
+    const format = identifierFormat({ readRefusal: mine });
+    mine.syntax = () => new SyntaxError('second');
+    expect(() => format.read('1a')).toThrow('first');
+    const write = { ...IDENTIFIER_WRITE_REFUSAL, length: () => new RangeError('first') };
+    const writer = identifierFormat({ maxLength: 1, writeRefusal: write });
+    write.length = () => new RangeError('second');
+    expect(() => writer.write('ab')).toThrow('first');
+  });
+
+  it('a refusal whose method is a getter answering two functions keeps the first', () => {
+    const readRefusal = turning({ ...IDENTIFIER_READ_REFUSAL }, 'syntax', [
+      () => new SyntaxError('first'),
+      () => new SyntaxError('second'),
+    ]);
+    const format = identifierFormat({ readRefusal });
+    expect(() => format.read('1a')).toThrow('first');
+    expect(() => format.read('2a')).toThrow('first');
+    const notAFunction = turning({ ...IDENTIFIER_READ_REFUSAL }, 'limit', [1, () => new Error()]);
+    expect(() => identifierFormat({ readRefusal: notAFunction })).toThrow(TypeError);
+  });
+
+  it("a refusal's method is called with the caller's object as this", () => {
+    const seen: unknown[] = [];
+    const readRefusal: IdentifierReadRefusal & { readonly mark: string } = {
+      ...IDENTIFIER_READ_REFUSAL,
+      mark: 'mine',
+      syntax(this: unknown) {
+        seen.push(this);
+        return new SyntaxError('mine');
+      },
+    };
+    expect(() => identifierFormat({ readRefusal }).read('1a')).toThrow('mine');
+    expect(seen).toStrictEqual([readRefusal]);
+    expect(() =>
+      identifierFormat({ readRefusal: null as unknown as IdentifierReadRefusal }),
+    ).toThrow(TypeError);
   });
 });

@@ -30,6 +30,23 @@ export default defineConfig(
     },
   },
   {
+    // A check answers what the value is and never throws for it, and what the caller's own code
+    // throws passes through: a `catch` would hide a fault of the library as an answer. The one
+    // `try` of the source is `host.ts`'s, which asks the host's regular expressions at load
+    // whether they know a property, and is no check.
+    files: ['src/**/*.ts'],
+    ignores: ['src/host.ts'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: 'TryStatement',
+          message: 'No try in a check: a check never catches (the shape, rule 3).',
+        },
+      ],
+    },
+  },
+  {
     // The generator and its check run under Node and are plain JavaScript.
     files: ['scripts/**'],
     ...tseslint.configs.disableTypeChecked,

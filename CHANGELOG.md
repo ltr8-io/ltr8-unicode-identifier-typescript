@@ -39,8 +39,12 @@ same in every port; its patch is this port's own.
 - Changed: a profile made by hand, not by `identifierProfile` or `identifierProfileOf`, is checked
   where the format is made: a base or a form none this library has is a `RangeError`, and a set
   that is no array of whole numbers a `TypeError`, or a `RangeError` for a number that is no code
-  point. 1.1's parser took such a profile and threw at every read. A set out of order is read as
-  the set it holds, in a frozen copy of the profile.
+  point. 1.1's parser took such a profile and threw at every read. Every profile, the library's
+  own included, is copied into a fresh frozen one, each set sorted and distinct, so
+  `format.options.profile` is equal to the profile given and is not it; nothing the caller does to
+  its profile after changes the format.
+- Changed: a refusal's methods are read once, where the format is made, and called with the
+  caller's object as `this`.
 - Changed: a value function that answers `null` or `undefined` is a `TypeError`. No 1.1 read took
   one.
 - Changed: the messages of `IdentifierConstraintError` and `IdentifierLimitError` name the format,

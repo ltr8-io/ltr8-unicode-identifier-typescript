@@ -830,9 +830,10 @@ const PROFILE_SETS = ['startAdd', 'continueAdd', 'medial', 'exclude'] as const;
  * A profile given to the factory, each member read once and checked where the format is made, so
  * that no read meets a bad one: a base or a form none this library has is a `RangeError`, and a
  * set that is no array of code points a `TypeError`, or a `RangeError` where one is out of
- * Unicode's range. A profile whose members are its own data, frozen, sorted and distinct, as
- * `identifierProfile` and `identifierProfileOf` make, is kept as it is; any other is copied into
- * one that is.
+ * Unicode's range. The format keeps no object of the caller's: what was read is copied into a
+ * fresh frozen profile, each set a fresh frozen array, sorted and distinct, so that nothing the
+ * caller does after changes the format. A frozen object, a frozen array or a proxy is no proof
+ * that what it answers is data.
  */
 function checkedProfile(given: Record<string, unknown>): IdentifierProfile {
   const startBase = given.startBase;
@@ -850,9 +851,6 @@ function checkedProfile(given: Record<string, unknown>): IdentifierProfile {
     throw new RangeError('profile.normalization is no normalization form');
   }
   knownForm(normalization as Normalization);
-  let kept =
-    Object.isFrozen(given) &&
-    Object.values(Object.getOwnPropertyDescriptors(given)).every((each) => 'value' in each);
   const sets: Record<(typeof PROFILE_SETS)[number], readonly number[]> = {
     startAdd: [],
     continueAdd: [],
@@ -867,7 +865,6 @@ function checkedProfile(given: Record<string, unknown>): IdentifierProfile {
     const members = set as readonly unknown[];
     const length = members.length;
     const read: number[] = [];
-    let ordered = Object.isFrozen(set);
     for (let i = 0; i < length; i++) {
       const codePoint = members[i];
       if (typeof codePoint !== 'number' || !Number.isInteger(codePoint)) {
@@ -876,16 +873,10 @@ function checkedProfile(given: Record<string, unknown>): IdentifierProfile {
       if (codePoint < 0 || codePoint > 0x10ffff) {
         throw new RangeError(`profile.${name} holds a number that is no code point`);
       }
-      const last = read[read.length - 1];
-      if (last !== undefined && codePoint <= last) ordered = false;
       read.push(codePoint);
     }
-    if (!ordered) kept = false;
-    sets[name] = ordered
-      ? (set as readonly number[])
-      : Object.freeze([...new Set(read)].sort((a, b) => a - b));
+    sets[name] = Object.freeze([...new Set(read)].sort((a, b) => a - b));
   }
-  if (kept) return given as unknown as IdentifierProfile;
   return Object.freeze({
     startBase: startBase as IdentifierBase,
     continueBase: continueBase as IdentifierBase,
@@ -897,18 +888,28 @@ function checkedProfile(given: Record<string, unknown>): IdentifierProfile {
   });
 }
 
+/**
+ * A refusal as the format keeps it: each method read once from the caller's object, where the
+ * format is made, checked to be a function, and held in a frozen record that calls it with the
+ * caller's object as `this`. A getter of a method, or a method changed after, changes nothing.
+ */
 function settledRefusal<R extends object>(given: R | undefined, library: R, name: string): R {
-  if (given === undefined) return library;
-  const refusal: unknown = given;
+  // Only `undefined` is an absent refusal: `null` is no object, and is refused below.
+  // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing
+  const refusal: unknown = given === undefined ? library : given;
   if (typeof refusal !== 'object' || refusal === null) {
     throw new TypeError(`${name} must be an object`);
   }
+  const record: Record<string, (...args: readonly unknown[]) => unknown> = {};
   for (const method of ['syntax', 'length', 'limit']) {
-    if (typeof (refusal as Record<string, unknown>)[method] !== 'function') {
+    const fn: unknown = Reflect.get(refusal, method);
+    if (typeof fn !== 'function') {
       throw new TypeError(`${name}.${method} must be a function`);
     }
+    record[method] = (...args: readonly unknown[]): unknown =>
+      Reflect.apply(fn as (...args: readonly unknown[]) => unknown, refusal, args);
   }
-  return given;
+  return Object.freeze(record) as R;
 }
 
 function checkedText(text: unknown): string {
