@@ -9,11 +9,12 @@ import {
   loneSurrogateViolation,
   profileIncoherence,
   shapeViolation,
+  type IdentifierBase,
   type IdentifierProfile,
   type Violation,
   type ViolationRule,
 } from './identifier-profile.js';
-import { normalize } from './normalization.js';
+import { knownForm, normalize, type Normalization } from './normalization.js';
 import { writtenIndex } from './written-index.js';
 
 /** A format of one profile's identifiers: a text in, the identifier it is in the profile's form out. */
@@ -60,6 +61,11 @@ interface IdentifierConstraintRefusal {
    * constraint that is no length would have none, and the member would be absent.
    */
   readonly bound?: number;
+  /**
+   * The value's length in code points, which the bound refused: the figure a caller's `length`
+   * refusal is handed. Absent on a constraint that is no length.
+   */
+  readonly count?: number;
 }
 
 /**
@@ -123,11 +129,18 @@ export class IdentifierConstraintError extends RangeError {
    * its `maxLength` for `MAX_LENGTH`.
    */
   declare readonly bound?: number;
+  /**
+   * The value's length in code points, which the {@link bound} refused: of a read, the range's in
+   * the profile's form; of a write, the text's. It is the `count` a caller's `length` refusal is
+   * handed, and is absent only from an error made without one.
+   */
+  declare readonly count?: number;
 
   constructor(message: string, refusal: IdentifierConstraintRefusal) {
     super(message);
     this.constraint = refusal.constraint;
     if (refusal.bound !== undefined) this.bound = refusal.bound;
+    if (refusal.count !== undefined) this.count = refusal.count;
   }
 }
 
@@ -503,9 +516,14 @@ export const IDENTIFIER_READ_REFUSAL: IdentifierReadRefusal = Object.freeze({
     _to: number,
     _format: IdentifierFormat,
     constraint: IdentifierConstraint,
-    _count: number,
+    count: number,
     bound: number,
-  ) => new IdentifierConstraintError(constraintMessage(constraint, bound), { constraint, bound }),
+  ) =>
+    new IdentifierConstraintError(constraintMessage(constraint, bound), {
+      constraint,
+      count,
+      bound,
+    }),
   limit: (
     _text: string,
     _from: number,
@@ -534,9 +552,14 @@ export const IDENTIFIER_WRITE_REFUSAL: IdentifierWriteRefusal = Object.freeze({
   length: (
     _format: IdentifierFormat,
     constraint: IdentifierConstraint,
-    _count: number,
+    count: number,
     bound: number,
-  ) => new IdentifierConstraintError(constraintMessage(constraint, bound), { constraint, bound }),
+  ) =>
+    new IdentifierConstraintError(constraintMessage(constraint, bound), {
+      constraint,
+      count,
+      bound,
+    }),
   limit: (
     _text: string,
     _format: IdentifierFormat,
@@ -790,13 +813,88 @@ function settledProfile(profile: unknown): IdentifierProfile {
   if (typeof profile !== 'object' || profile === null) {
     throw new TypeError('profile must be an identifier profile');
   }
-  const problems = profileIncoherence(profile as IdentifierProfile);
+  const settled = checkedProfile(profile as Record<string, unknown>);
+  const problems = profileIncoherence(settled);
   if (problems.length > 0) {
     throw new RangeError(
       `an incoherent identifier profile: ${problems.map((each) => each.message).join('; ')}`,
     );
   }
-  return profile as IdentifierProfile;
+  return settled;
+}
+
+const PROFILE_BASES: readonly unknown[] = ['XID', 'ID', 'ASCII', 'NONE'];
+const PROFILE_SETS = ['startAdd', 'continueAdd', 'medial', 'exclude'] as const;
+
+/**
+ * A profile given to the factory, each member read once and checked where the format is made, so
+ * that no read meets a bad one: a base or a form none this library has is a `RangeError`, and a
+ * set that is no array of code points a `TypeError`, or a `RangeError` where one is out of
+ * Unicode's range. A profile whose members are its own data, frozen, sorted and distinct, as
+ * `identifierProfile` and `identifierProfileOf` make, is kept as it is; any other is copied into
+ * one that is.
+ */
+function checkedProfile(given: Record<string, unknown>): IdentifierProfile {
+  const startBase = given.startBase;
+  const continueBase = given.continueBase;
+  for (const [name, base] of [
+    ['startBase', startBase],
+    ['continueBase', continueBase],
+  ] as const) {
+    if (!PROFILE_BASES.includes(base)) {
+      throw new RangeError(`profile.${name} is no identifier base: [${PROFILE_BASES.join(', ')}]`);
+    }
+  }
+  const normalization = given.normalization;
+  if (typeof normalization !== 'string') {
+    throw new RangeError('profile.normalization is no normalization form');
+  }
+  knownForm(normalization as Normalization);
+  let kept =
+    Object.isFrozen(given) &&
+    Object.values(Object.getOwnPropertyDescriptors(given)).every((each) => 'value' in each);
+  const sets: Record<(typeof PROFILE_SETS)[number], readonly number[]> = {
+    startAdd: [],
+    continueAdd: [],
+    medial: [],
+    exclude: [],
+  };
+  for (const name of PROFILE_SETS) {
+    const set = given[name];
+    if (!Array.isArray(set)) {
+      throw new TypeError(`profile.${name} must be an array of code points`);
+    }
+    const members = set as readonly unknown[];
+    const length = members.length;
+    const read: number[] = [];
+    let ordered = Object.isFrozen(set);
+    for (let i = 0; i < length; i++) {
+      const codePoint = members[i];
+      if (typeof codePoint !== 'number' || !Number.isInteger(codePoint)) {
+        throw new TypeError(`profile.${name} must be an array of code points`);
+      }
+      if (codePoint < 0 || codePoint > 0x10ffff) {
+        throw new RangeError(`profile.${name} holds a number that is no code point`);
+      }
+      const last = read[read.length - 1];
+      if (last !== undefined && codePoint <= last) ordered = false;
+      read.push(codePoint);
+    }
+    if (!ordered) kept = false;
+    sets[name] = ordered
+      ? (set as readonly number[])
+      : Object.freeze([...new Set(read)].sort((a, b) => a - b));
+  }
+  if (kept) return given as unknown as IdentifierProfile;
+  return Object.freeze({
+    startBase: startBase as IdentifierBase,
+    continueBase: continueBase as IdentifierBase,
+    startAdd: sets.startAdd,
+    continueAdd: sets.continueAdd,
+    medial: sets.medial,
+    exclude: sets.exclude,
+    normalization: normalization as Normalization,
+  });
 }
 
 function settledRefusal<R extends object>(given: R | undefined, library: R, name: string): R {
@@ -820,8 +918,11 @@ function checkedText(text: unknown): string {
 
 /** A range given with what is no text, checked as a range of a text of any length. */
 function rangeOfAny(from: number | undefined, to: number | undefined): void {
-  const start = from ?? 0;
-  const end = to ?? start;
+  // Only `undefined` is an absent bound: `null` is no integer, and is refused below.
+  // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing
+  const start = from === undefined ? 0 : from;
+  // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing
+  const end = to === undefined ? start : to;
   if (!(Number.isInteger(start) && Number.isInteger(end) && 0 <= start && start <= end)) {
     throw new RangeError('from and to must be integers with 0 <= from <= to');
   }
@@ -833,8 +934,11 @@ function rangeOf(
   from: number | undefined,
   to: number | undefined,
 ): readonly [number, number] {
-  const start = from ?? 0;
-  const end = to ?? text.length;
+  // Only `undefined` is an absent bound: `null` is no integer, and is refused below.
+  // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing
+  const start = from === undefined ? 0 : from;
+  // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing
+  const end = to === undefined ? text.length : to;
   if (!(Number.isInteger(start) && Number.isInteger(end) && 0 <= start && start <= end)) {
     throw new RangeError('from and to must be integers with 0 <= from <= to');
   }

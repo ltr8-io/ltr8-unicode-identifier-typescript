@@ -6,13 +6,14 @@ same in every port; its patch is this port's own.
 ## Unreleased
 
 - **Read and write through a format, in place of a parser.** `identifierFormat(options)` makes an
-  `IdentifierFormat`, and `STANDARD_IDENTIFIER_FORMAT` is the format of no option, UAX #31's
-  default identifier in NFC of at most 256 code points. `identifierParser({ profile, minLength,
-maxLength })` is `identifierFormat({ profile, minLength, maxLength })`; `parse` is `read`,
-  `tryParse` `tryRead` and `isValid` `isValid`, and each answers every text as the parser of the
-  same options did, for the same rule at the same index. `options` holds `profile`, `minLength` and
-  `maxLength`, as before. The profile may be left out, where a parser required one. The README's
-  Which identifier is this text? has the whole of it (ltr8-io/ltr8-io-standards#99).
+  `IdentifierFormat`, and `STANDARD_IDENTIFIER_FORMAT` is the format of no option, UAX #31's default
+  identifier in NFC of at most 256 code points.
+  `identifierParser({ profile, minLength, maxLength })` is
+  `identifierFormat({ profile, minLength, maxLength })`; `parse` is `read`, `tryParse` `tryRead` and
+  `isValid` `isValid`, and each answers every text as the parser of the same options did, for the
+  same rule at the same index. `options` holds `profile`, `minLength` and `maxLength`, as before.
+  The profile may be left out, where a parser required one. The README's Moving from 1.1 has a table
+  of each removed name and what replaces it (ltr8-io/ltr8-io-standards#99).
 - **Removed: `identifierParser`, `IdentifierParser`, `IdentifierParserOptions`, a parser's
   `refusal`, and the types `IdentifierRefusal`, `IdentifierSyntaxRefusal`,
   `IdentifierConstraintRefusal` and `IdentifierLimitRefusal`.** No alias is kept. A caller that
@@ -20,17 +21,26 @@ maxLength })` is `identifierFormat({ profile, minLength, maxLength })`; `parse` 
   `constraint` and `bound`, or `limit`, `bound` and `index`, are the record's; or gives the format a
   `readRefusal` of its own.
 - Added: `readString` and `tryReadString`, the text as it is given; `readValue` and `tryReadValue`,
-  what an `IdentifierValue` of the caller's, `(text, from, to, identifier)`, makes of it; and a range
-  `from` to `to` of a larger string to every read, each index into the whole string. A range that
-  is none is a `RangeError`, from the quiet reads too.
+  what an `IdentifierValue` of the caller's, `(text, from, to, identifier)`, makes of it; and a
+  range `from` to `to` of a larger string to every read, each index into the whole string. A range
+  that is none is a `RangeError`, from the quiet reads too, and `null` is none: only `undefined` is
+  an absent bound.
 - Added: `write(text)`, which answers the text as it is given where `readString` reads it and
   refuses it where the read would, and `isWritable(text, from?, to?)`, which answers as `isValid`.
 - Added: `readRefusal` and `writeRefusal`, objects of three functions, `syntax`, `length` and
-  `limit`, each answering the error to throw, with the library's own `IDENTIFIER_READ_REFUSAL` and
-  `IDENTIFIER_WRITE_REFUSAL`, and their types `IdentifierReadRefusal` and `IdentifierWriteRefusal`.
-  A read's is handed the very string, the range, the format and the reason; a syntax refusal also
-  the value the form made and the index into it, where the form changed the text, and otherwise
-  `undefined` for each; a length refusal the value's length in code points. A write's `length` is handed no text.
+  `limit`, each a method answering the error to throw, with the library's own
+  `IDENTIFIER_READ_REFUSAL` and `IDENTIFIER_WRITE_REFUSAL`, and their types `IdentifierReadRefusal`
+  and `IdentifierWriteRefusal`. A read's is handed the very string, the range, the format and the
+  reason; a syntax refusal also the value the form made and the index into it, where the form
+  changed the text, and otherwise `undefined` for each; a length refusal the value's length in code
+  points. A write's `length` is handed no text.
+- Added: `IdentifierConstraintError` carries `count`, the value's length in code points that its
+  `bound` refused, beside the bound: the figure a caller's `length` refusal is handed.
+- Changed: a profile made by hand, not by `identifierProfile` or `identifierProfileOf`, is checked
+  where the format is made: a base or a form none this library has is a `RangeError`, and a set
+  that is no array of whole numbers a `TypeError`, or a `RangeError` for a number that is no code
+  point. 1.1's parser took such a profile and threw at every read. A set out of order is read as
+  the set it holds, in a frozen copy of the profile.
 - Changed: a value function that answers `null` or `undefined` is a `TypeError`. No 1.1 read took
   one.
 - Changed: the messages of `IdentifierConstraintError` and `IdentifierLimitError` name the format,

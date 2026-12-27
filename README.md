@@ -197,6 +197,12 @@ profile in NFC, as the one character `é`. Each option left out is its default: 
 `identifierProfile()`, UAX #31's default identifier in NFC; `minLength` 0; `maxLength` 256; and the
 library's refusals. `STANDARD_IDENTIFIER_FORMAT` is the format of no option.
 
+A profile is best made by `identifierProfile` or `identifierProfileOf`. One made by hand is checked
+where the format is made, each member read once: a base or a form none this library has is a
+`RangeError`, and a set that is no array of whole numbers a `TypeError`, or a `RangeError` for a
+number that is no code point. A read never meets a bad profile. A set out of order is read as the
+set it holds, in a frozen copy of the profile, which is the one `options.profile` answers.
+
 A text is judged in this order, and refused for the first that refuses it:
 
 1. its length against the input ceiling of 8,192 code points, before anything else is asked of it;
@@ -222,7 +228,8 @@ A text is judged in this order, and refused for the first that refuses it:
 Every read takes a whole string or the range `from` to `to` of one, string indexes, and judges the
 range as it would the string it holds; every index it gives is into the whole string. A range that
 is not one, `from` above `to`, past the end or no whole number, throws a `RangeError`, from the
-quiet reads too. A quiet read answers `undefined`, and `isValid` `false`, for a text that is no
+quiet reads too. Only `undefined` is an absent bound: `null` is no whole number, and is a
+`RangeError`. A quiet read answers `undefined`, and `isValid` `false`, for a text that is no
 string; a read that throws throws a `TypeError`. `readValue`'s `value` is called once, after the
 whole range is judged, and only where it reads; it may not answer `null` or `undefined`, a
 `TypeError`.
@@ -260,8 +267,10 @@ A refusal is one of three kinds, none a kind of another:
   default case. A refusal of a caller's own is handed the value and the index into it (A caller's
   refusal, below).
 - **The format declines the length of the value**, and has judged nothing else of it. A read
-  throws an `IdentifierConstraintError`, with a `constraint`, `'MIN_LENGTH'` or `'MAX_LENGTH'`, and
-  a `bound`, the `minLength` or `maxLength` the value was held to, in code points. A minor version
+  throws an `IdentifierConstraintError`, with a `constraint`, `'MIN_LENGTH'` or `'MAX_LENGTH'`, a
+  `count`, the value's length, and a `bound`, the `minLength` or `maxLength` the value was held
+  to, each in code points. A refused write's `count` is the length of the text it would have
+  written. A minor version
   may add a constraint; a caller that matches every constraint keeps a default case.
 - **The text is more than a format reads**, a limit that no option moves: store the text another
   way, or read it with another reader. A read throws an `IdentifierLimitError`, a `RangeError`,
@@ -553,6 +562,25 @@ That is the whole of it. The tables, their encoding and the resolution of script
   Java profile's `isStart`, `isContinue`, `isMedial`, `isIdentifierCharacter` and `adds`.
 - `hostUnicodeVersion`, `detectUnicodeVersion`, `describeHostUnicode` and `hostJudgement` have no
   Java counterpart.
+
+## Moving from 1.1
+
+The parser is removed, and no alias is kept. Each removed name, and what replaces it:
+
+| 1.1                                                                   | Now                                                                                                |
+| --------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| `identifierParser({ profile, minLength, maxLength })`                 | `identifierFormat({ profile, minLength, maxLength })`; the profile may be left out                 |
+| `identifierParser({ profile: identifierProfile() })`                  | `STANDARD_IDENTIFIER_FORMAT`                                                                       |
+| `IdentifierParser`, `IdentifierParserOptions`                         | `IdentifierFormat`, `IdentifierFormatOptions`                                                      |
+| `parser.parse(text)`, `parser.tryParse(text)`, `parser.isValid(text)` | `format.read(text)`, `format.tryRead(text)`, `format.isValid(text)`                                |
+| `parser.refusal(text)`, a record                                      | the error `format.read` throws, whose members are the record's; or a `readRefusal` of the caller's |
+| `IdentifierRefusal`, `IdentifierSyntaxRefusal`                        | `IdentifierSyntaxError`, whose `rule` and `index` the record held                                  |
+| `IdentifierConstraintRefusal`                                         | `IdentifierConstraintError`, whose `constraint` and `bound` the record held, and now its `count`   |
+| `IdentifierLimitRefusal`                                              | `IdentifierLimitError`, whose `limit`, `bound` and `index` the record held                         |
+| `parser.options`                                                      | `format.options`, the same three members                                                           |
+
+Every read answers each text as the parser of the same options did, for the same rule at the same
+index.
 
 ## Building
 

@@ -501,3 +501,111 @@ describe('options a format cannot be made with', () => {
     ).toThrow(RangeError);
   });
 });
+
+describe('the fix round', () => {
+  it('a length error carries the count beside the bound, the figure the refusal is handed', () => {
+    const format = identifierFormat({ profile: NAMES, maxLength: 3 });
+    const wide = '\u{10400}\u{10401}\u{10402}\u{10403}';
+    expect(thrown(() => format.read(wide))).toMatchObject({
+      constraint: 'MAX_LENGTH',
+      count: 4,
+      bound: 3,
+    });
+    expect(thrown(() => format.read(`(${wide})`, 1, 9))).toMatchObject({ count: 4, bound: 3 });
+    expect(thrown(() => format.write(wide))).toMatchObject({ count: 4, bound: 3 });
+    const least = identifierFormat({ profile: NAMES, minLength: 3 });
+    expect(thrown(() => least.read('\u{10400}'))).toMatchObject({
+      constraint: 'MIN_LENGTH',
+      count: 1,
+      bound: 3,
+    });
+    // Counted of the value in the profile's form: NFKC folds U+FB01 to two letters.
+    const folded = identifierFormat({ profile: FOLDED, maxLength: 1 });
+    expect(thrown(() => folded.read('\ufb01'))).toMatchObject({ count: 2, bound: 1 });
+  });
+
+  it('a range that is none throws RangeError from a quiet read of what is no text', () => {
+    const format = STANDARD_IDENTIFIER_FORMAT;
+    const value = () => 1;
+    for (const [from, to] of [
+      [2, 1],
+      [-1, undefined],
+      [0.5, undefined],
+    ] as const) {
+      expect(() => format.tryRead(1 as unknown as string, from, to)).toThrow(RangeError);
+      expect(() => format.isValid(1 as unknown as string, from, to)).toThrow(RangeError);
+      expect(() => format.isWritable(1 as unknown as string, from, to)).toThrow(RangeError);
+      expect(() => format.tryReadString(1 as unknown as string, from, to)).toThrow(RangeError);
+      expect(() => format.tryReadValue(1 as unknown as string, value, from, to)).toThrow(
+        RangeError,
+      );
+    }
+  });
+
+  it('an absent range bound is undefined alone: null is a RangeError', () => {
+    const none = null as unknown as number;
+    const format = STANDARD_IDENTIFIER_FORMAT;
+    for (const run of [
+      () => format.read('ab', none),
+      () => format.read('ab', 0, none),
+      () => format.isValid('ab', none, none),
+      () => format.tryRead('ab', none),
+      () => format.isWritable('ab', 0, none),
+      () => format.isValid(1 as unknown as string, none),
+    ]) {
+      expect(run).toThrow(RangeError);
+    }
+    expect(format.read('ab', undefined, undefined)).toBe('ab');
+  });
+
+  it('a profile made by hand is checked where the format is made, and never at a read', () => {
+    const made = identifierProfile();
+    const by = (change: Record<string, unknown>) => () =>
+      identifierFormat({ profile: { ...made, ...change } });
+    expect(by({ normalization: 'BOGUS' })).toThrow(RangeError);
+    expect(by({ normalization: undefined })).toThrow(RangeError);
+    expect(by({ startBase: 'XIDS' })).toThrow(RangeError);
+    expect(by({ continueBase: undefined })).toThrow(RangeError);
+    expect(by({ startAdd: [Number.NaN] })).toThrow(TypeError);
+    expect(by({ startAdd: ['a'] })).toThrow(TypeError);
+    expect(by({ medial: '-' })).toThrow(TypeError);
+    // eslint-disable-next-line no-sparse-arrays
+    expect(by({ exclude: [, 0x41] })).toThrow(TypeError);
+    expect(by({ startAdd: [0x110000] })).toThrow(RangeError);
+    expect(by({ startAdd: [-1] })).toThrow(RangeError);
+    // A set out of order is read as the set it holds: the format answers as the profile made so.
+    const unordered = identifierFormat({
+      profile: { ...made, startAdd: [0x5f, 0x24, 0x5f] } as unknown as typeof made,
+    });
+    const ordered = identifierFormat({ profile: identifierProfile({ startAdd: '$_' }) });
+    for (const text of ['_a', '$a', 'a', '-a']) {
+      expect(unordered.isValid(text), text).toBe(ordered.isValid(text));
+    }
+    expect(Object.isFrozen(unordered.options.profile)).toBe(true);
+    expect(unordered.options.profile.startAdd).toStrictEqual([0x24, 0x5f]);
+    // A frozen profile whose frozen set is out of order is copied, and the set put in order.
+    const frozen = Object.freeze({
+      ...made,
+      startAdd: Object.freeze([0x5f, 0x24]),
+    }) as unknown as typeof made;
+    const fromFrozen = identifierFormat({ profile: frozen });
+    expect(fromFrozen.options.profile).not.toBe(frozen);
+    expect(fromFrozen.options.profile.startAdd).toStrictEqual([0x24, 0x5f]);
+    expect(fromFrozen.isValid('$a')).toBe(true);
+    // A profile the library made is kept as it is.
+    expect(identifierFormat({ profile: NAMES }).options.profile).toBe(NAMES);
+    // A profile whose member is a getter is read once, at the factory.
+    let reads = 0;
+    const shifting = {
+      ...made,
+      get normalization() {
+        reads++;
+        return reads === 1 ? 'NFC' : 'BOGUS';
+      },
+    } as unknown as typeof made;
+    const format = identifierFormat({ profile: shifting });
+    expect(format.isValid('a')).toBe(true);
+    expect(format.read('a')).toBe('a');
+    expect(reads).toBe(1);
+  });
+});

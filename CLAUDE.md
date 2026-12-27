@@ -326,29 +326,28 @@ Each is easy to break silently; the test that holds it is named.
 - `identifierViolation` never normalizes: text not in the profile's form is `NOT_NORMALIZED`
   (`identifier-profile.test.ts`). A format does, and is the only thing that does or that bounds a
   length.
-- A format is what the hub's `docs/parser.md` says a parser is (`identifier-format.test.ts`), and answers
-  the hub's stated cases as they state (`hub/identifier.test.ts`). It judges a text in this order,
-  and refuses it for the first that refuses: (1) the input ceiling, 8,192 code points of the text
-  as it is given, a lone surrogate counting one, a limit judged before the form since a host's
+- A format is what the hub's `docs/parser.md` says a parser is (`identifier-format.test.ts`), and
+  answers the hub's stated cases as they state (`hub/identifier.test.ts`). It judges a text in this
+  order, and refuses it for the first that refuses: (1) the input ceiling, 8,192 code points of the
+  text as it is given, a lone surrogate counting one, a limit judged before the form since a host's
   `normalize` can take seconds over a long text; (2) a lone surrogate; (3) more than 30 marks in a
-  row in the text as it is given, a limit under every form, `NONE` included, which bounds the
-  form's sort of a run, quadratic in the host; (4) the form, which refuses nothing; (5) the value's
-  length, against `minLength` and then `maxLength`; (6) the profile. A mark is `Mn`, `Mc` or `Me`,
-  the host's, or U+FF9E or U+FF9F; a `Default_Ignorable_Code_Point` that is no mark is passed
-  over; anything else ends a run. The run is found by one greedy match of a regular expression,
-  linear in the text: asking for 31 marks at each mark would be quadratic in a run
+  row in the text as it is given, a limit under every form, `NONE` included, which bounds the form's
+  sort of a run, quadratic in the host; (4) the form, which refuses nothing; (5) the value's length,
+  against `minLength` and then `maxLength`; (6) the profile. A mark is `Mn`, `Mc` or `Me`, the
+  host's, or U+FF9E or U+FF9F; a `Default_Ignorable_Code_Point` that is no mark is passed over;
+  anything else ends a run. The run is found by one greedy match of a regular expression, linear in
+  the text: asking for 31 marks at each mark would be quadratic in a run
   (`identifier-format.test.ts`, marks in a row). A text with such a run is looked over whole for a
-  lone surrogate first, one after the run being refused before it. Its ways in agree with each
-  other and with `identifierViolation` of the normalized text, but for a lone surrogate and a long
-  run, which it refuses before the form is applied, whatever the form, the lengths and the
-  profile. It applies the form once, and does not ask whether the value is in it, which a
-  well-formed text's is. A refusal's index is into the text the caller wrote, and the library's
-  error holds no value: where the form changed the text, `written-index.ts` maps the violation's index in the
-  value back to the start of the character written it came from, by bisecting the code point
-  boundaries on the length of each prefix's form (O(log n) forms, not n), exact because a prefix
-  whose form is the value's ends a segment and a form shrinks by at most `SHRINK` (4) units once
-  more is read; `written-index.test.ts` holds both over every form and the answer to the scan of
-  every prefix.
+  lone surrogate first, one after the run being refused before it. Its ways in agree with each other
+  and with `identifierViolation` of the normalized text, but for a lone surrogate and a long run,
+  which it refuses before the form is applied, whatever the form, the lengths and the profile. It
+  applies the form once, and does not ask whether the value is in it, which a well-formed text's is.
+  A refusal's index is into the text the caller wrote, and the library's error holds no value: where
+  the form changed the text, `written-index.ts` maps the violation's index in the value back to the
+  start of the character written it came from, by bisecting the code point boundaries on the length
+  of each prefix's form (O(log n) forms, not n), exact because a prefix whose form is the value's
+  ends a segment and a form shrinks by at most `SHRINK` (4) units once more is read;
+  `written-index.test.ts` holds both over every form and the answer to the scan of every prefix.
 - A format's reads of a range answer as the read of the text the range holds, each index into
   the whole text; a range that is none is a `RangeError` from every read (`format.test.ts`). A
   caller's refusal is handed the very string, the range, the format and the reason, with the
@@ -376,8 +375,10 @@ Each is easy to break silently; the test that holds it is named.
   another: a version, a form, a base, a level, a script in a combination
   (`invalid-input.test.ts`).
 - What is kept and handed to every caller is frozen: the lists of versions and levels, a `Unicode`,
-  a scope, a profile and its sets, a format with its options, the library's refusals, the scripts of a code
-  point (`surface.test.ts`).
+  a scope, a profile and its sets, a format with its options, the library's refusals, the scripts
+  of a code point (`surface.test.ts`). A profile given to a format by hand is checked where the
+  format is made, each member read once, and copied into a frozen one where it is not one already
+  (`format.test.ts`).
 - NFC and NFD need no table because Unicode's normalization stability policy freezes a
   character's canonical decomposition once encoded; text below U+0300 is NFC by construction,
   which the fast path of `nfc` and `isNfc` stands on (`normalization-forms.test.ts`).

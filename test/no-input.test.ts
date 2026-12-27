@@ -186,7 +186,7 @@ describe('a refusal of a length', () => {
     expect(refusal).toEqual({ constraint, bound });
     const error = thrown(() => parser.read(text));
     expect(error).toBeInstanceOf(IdentifierConstraintError);
-    expect(Object.keys(error).sort()).toEqual(['bound', 'constraint', 'name']);
+    expect(Object.keys(error).sort()).toEqual(['bound', 'constraint', 'count', 'name']);
     expect('cause' in error).toBe(false);
     expect(error.message).toBe(message);
   });

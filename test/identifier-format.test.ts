@@ -554,7 +554,7 @@ describe('the ways in', () => {
     expect(errors.map((each) => Object.keys(each))).toEqual([
       ['name', 'rule', 'index'],
       ['name', 'rule', 'index'],
-      ['name', 'constraint', 'bound'],
+      ['name', 'constraint', 'bound', 'count'],
       ['name', 'limit', 'bound', 'index'],
     ]);
   });
