@@ -23,7 +23,12 @@ import {
   octetCodePoints,
   type Readme,
   readSuite,
-  tableOf,
+  figure,
+  leadingNames,
+  namesIn,
+  onValue,
+  readmeOf,
+  tableRows,
   unaskedFaults,
   unrequiredFaults,
   utf8Index,
@@ -48,7 +53,7 @@ const README: Readme = {
   limits: [],
   lengthDefaults: [
     { formats: ['x'], with: [], default: 4, ceiling: 32 },
-    { formats: ['x'], with: ['strict'], default: 8, ceiling: 64 },
+    { formats: ['y'], with: ['strict'], default: 8, ceiling: 64 },
   ],
   writerReasons: [],
   writerOptions: [],
@@ -117,14 +122,19 @@ describe('a refusal of a case', () => {
 
   it('of a length that counts the value holds its count whatever the text', () => {
     // Here `max_length` counts the value, and its text of 2 is within the default of 4.
-    const ofValue: Format = { ...FORMAT, twoUnitLengths: [] };
+    const ofValue: Format = { ...FORMAT, twoUnitLengths: [], valueLengths: ['max_length'] };
     expect(
       refusalOf({ input: 'ab', refused: { constraint: 'max_length', count: 5 } }, ofValue),
     ).toEqual({ constraint: 'max_length', count: 5 });
+    // Such a length is on the value, so its text is read again; one of the text is not.
+    expect(onValue(ofValue, { constraint: 'max_length', count: 5 })).toBe(true);
+    expect(onValue({ ...ofValue, valueLengths: [] }, { constraint: 'max_length', count: 5 })).toBe(
+      false,
+    );
   });
 
   it('of a length of two units holds a count exactly where the text breaks its bound', () => {
-    // The default `max_length` is 4, and 8 where the case sets `strict`.
+    // The default `max_length` is 4.
     expect(refusalOf({ input: 'abcde', refused: { constraint: 'max_length', count: 5 } })).toEqual({
       constraint: 'max_length',
       count: 5,
@@ -140,7 +150,7 @@ describe('a refusal of a case', () => {
     );
     expect(
       refusalOf({
-        options: { strict: true },
+        options: { max_length: 8 },
         input: 'abcde',
         refused: { constraint: 'max_length' },
       }),
@@ -270,11 +280,17 @@ describe('a file of a suite', () => {
 
 describe('the README outside the contract', () => {
   const readme = [
+    'The cases are written to version 3 of the case format.',
+    '',
     "## The writer's reasons",
     '',
     '| Reason | Of | What is wrong |',
     '|---|---|---|',
     '| `YEAR` | `x`, `y` | a year past `9999` |',
+    '',
+    "## The writer's options",
+    '',
+    "No option of this library is a writer's.",
     '',
     '## The limits',
     '',
@@ -283,34 +299,142 @@ describe('the README outside the contract', () => {
     '| `max_length` of | Default | Ceiling |',
     '|---|---:|---:|',
     '| `x` | 64 | 512 |',
-    '| `x` with `strict` | 1,024 | 8,192 |',
+    '| `y`, with `strict` | 1,024 | 8,192 |',
+    '',
+    '## The capabilities',
+    '',
+    '| Capability | Cases |',
+    '|---|---:|',
+    '| `write_reasons` | 1 |',
+    '| `count` | 0 |',
     '',
   ].join('\n');
+  const faultsOf = (text: string): readonly string[] => {
+    const read = readmeOf(text, 3);
+    return 'version' in read ? [] : read.map((f) => f.fault);
+  };
 
-  it('is its tables, each cell its names, or none where it says so', () => {
-    expect(tableOf(readme, "The writer's reasons")).toEqual([[['YEAR'], ['x', 'y'], ['9999']]]);
-    expect(tableOf('## A\n\nNone.\n', 'A', 'None.')).toEqual([]);
-    expect(tableOf('## B\n', 'A', undefined, true)).toEqual([]);
-    expect(tableOf('## B\n', 'A')).toEqual({ file: 'README.md', fault: 'has no section A' });
+  it("reads a figure as the hub's ltr8cases.py does, and nothing else as one", () => {
+    expect(figure('64')).toBe(64);
+    expect(figure('1,024')).toBe(1024);
+    expect(figure('8 KiB')).toBe(8192);
+    expect(figure('16 MiB')).toBe(16 * 1024 * 1024);
+    for (const none of ['16 GiB', '16  MiB', '16 mib', '16MiB', '1,24', '1024,', ' 64', '-1', '']) {
+      expect(figure(none), none).toBeUndefined();
+    }
+  });
+
+  it('is its tables by their first header cell, each row its cells', () => {
+    const section = ['| Other | Of |', '|---|---|', '| `A` | `x` |', '', 'Text.', ''];
+    expect(tableRows(section, 'Reason')).toBeUndefined();
+    expect(tableRows(['| Reason | Of |', '|:--|--:|', '| `A` | `x`, `y` |'], 'Reason')).toEqual([
+      ['`A`', '`x`, `y`'],
+    ]);
+    expect(namesIn('`a` and `b`')).toEqual(['a', 'b']);
+    expect(leadingNames('`x`, with `strict`, `y` (and `z`)')).toEqual(['x', 'y']);
   });
 
   it("holds each `max_length`'s default, with the options of its row, and its ceiling eight times", () => {
-    expect(limitsOf(readme)).toEqual({
+    const faults: string[] = [];
+    expect(limitsOf(readme.split('\n'), faults)).toEqual({
       limits: [],
       lengthDefaults: [
         { formats: ['x'], with: [], default: 64, ceiling: 512 },
-        { formats: ['x'], with: ['strict'], default: 1024, ceiling: 8192 },
+        { formats: ['y'], with: ['strict'], default: 1024, ceiling: 8192 },
       ],
     });
-    expect(limitsOf(readme.replace('8,192', '8,000'))).toEqual({
+    expect(faults).toEqual([]);
+    expect(faultsOf(readme)).toEqual([]);
+    expect(faultsOf(readme.replace('8,192', '8,000'))).toEqual([
+      'the ceiling of max_length of y is 8,000, not eight times its default 1,024',
+    ]);
+    expect(faultsOf(readme.replace('| `x` | 64 | 512 |', '| `x` | 16 MiB | 128 MiB |'))).toEqual(
+      [],
+    );
+    expect(faultsOf(readme.replace('| `x` | 64 | 512 |', '| `x` | 8 KiB | 64 KiB |'))).toEqual([]);
+    for (const wrong of ['16 GiB', '16  MiB', '16 mib']) {
+      expect(
+        faultsOf(readme.replace('| `x` | 64 | 512 |', `| \`x\` | ${wrong} | 128 MiB |`)),
+      ).toEqual(['the row of the ceilings of max_length of x has no figures']);
+    }
+    expect(faultsOf(readme.replace('| `y`, with', '| `x`, with'))).toEqual([
+      'its format x has two rows of the ceilings of max_length',
+    ]);
+  });
+
+  it("refuses what the hub's checker refuses of its sections, and reads what it reads", () => {
+    // A version stated twice, or with a leading zero, is none the checker reads.
+    expect(
+      versionOf(`${readme}\nThe cases are written to version 3 of the case format.\n`),
+    ).toEqual({
       file: 'README.md',
-      fault: 'a ceiling of max_length is not eight times | `x` with `strict` | 1,024 | 8,000 |',
+      fault: 'states the version of the case format 2 times, and this reader reads version 3',
     });
+    expect(versionOf(readme.replace('version 3', 'version 03'))).toEqual({
+      file: 'README.md',
+      fault: 'states no version of the case format, and this reader reads version 3',
+    });
+    expect(faultsOf(readme.replace(/\n/gu, '\r\n'))).toEqual([
+      'holds a carriage return, where a line ends with a line feed alone',
+    ]);
+    // A row of two names, a row of no format, and a section that says none beside a table.
+    expect(faultsOf(readme.replace('| `YEAR` |', '| `YEAR`, `DAY` |'))).toEqual([
+      "a row of The writer's reasons, `YEAR`, `DAY`, names no one name or lacks a cell",
+    ]);
+    const noted = readmeOf(readme.replace('`x`, `y` |', '`x`, with a note of `z` |'), 3);
+    expect('version' in noted ? noted.writerReasons : noted).toEqual([
+      { name: 'YEAR', formats: ['x'] },
+    ]);
+    expect(faultsOf(readme.replace('| `YEAR` | `x`, `y` |', '| `YEAR` | x |'))).toEqual([
+      "its YEAR under The writer's reasons is of no format",
+    ]);
+    expect(
+      faultsOf(
+        readme.replace(
+          'No refusal of this library is a limit.',
+          'No refusal of this library is a limit.\n\n| Refusal | Reads |\n|---|---|\n| `RANGE` | `x` |',
+        ),
+      ),
+    ).toEqual(['its section The limits says none, and lists some']);
+    // A limit's table is known by its first header cell alone.
+    const listed = readme.replace(
+      'No refusal of this library is a limit.',
+      '| Refusal | Formats | What it holds | Bound |\n|---|---|---|---|\n| `RANGE` | `x` | a count | 9 |',
+    );
+    expect(faultsOf(listed)).toEqual([]);
+    const lines = listed.split('\n');
+    expect(limitsOf(lines, []).limits).toEqual([{ refusal: 'RANGE', reads: ['x'] }]);
+    // The capabilities' names are any in backquotes.
+    expect(
+      faultsOf(readme.replace('| `count` | 0 |', '| `count` | 0 |\n| `epoch-seconds` | 2 |')),
+    ).toEqual([]);
+    const unbroken = (rows: string) =>
+      `${readme}\n## The constraints no write breaks\n\n| Constraint | Of | Why |\n|---|---|---|\n${rows}\n`;
+    expect(faultsOf(unbroken('| `max` | `x` | a value read is within it |'))).toEqual([]);
+    expect(faultsOf(unbroken('| `max` | `x` |  |'))).toEqual([
+      'its row of max under The constraints no write breaks says not why',
+    ]);
+    expect(faultsOf(unbroken('| `max` | `x`, `x` | why |\n| `max` | `y` | why |'))).toEqual([
+      'its x is named twice in the row of max under The constraints no write breaks',
+      'its max has two rows under The constraints no write breaks',
+    ]);
+    expect(
+      faultsOf(`${unbroken('| `max` | `x` | why |')}\n## The constraints no write breaks\n`),
+    ).toEqual(['its heading The constraints no write breaks is given 2 times']);
+    expect(
+      faultsOf(
+        `${readme}\n## The constraints no write breaks\n\n| Constraint | Of | Why |\n|---|---|---|\n`,
+      ),
+    ).toEqual([
+      'its section The constraints no write breaks has a table of no row, where none has no section',
+    ]);
   });
 
   it('gives a length its default by the row whose options the case sets', () => {
     expect(lengthBound(README, 'x', undefined, 'max_length')).toBe(4);
-    expect(lengthBound(README, 'x', { strict: true }, 'max_length')).toBe(8);
+    expect(lengthBound(README, 'y', undefined, 'max_length')).toBeUndefined();
+    expect(lengthBound(README, 'y', { strict: true }, 'max_length')).toBe(8);
+    expect(lengthBound(README, 'y', { strict: false }, 'max_length')).toBeUndefined();
     expect(lengthBound(README, 'x', { max_length: 2 }, 'max_length')).toBe(2);
     expect(lengthBound(README, 'x', undefined, 'min_length')).toBeUndefined();
     expect(breaks('min_length', 2, 1)).toBe(true);

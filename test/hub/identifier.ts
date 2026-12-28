@@ -22,6 +22,7 @@ import {
   type HubCase,
   type Json,
   type Listing,
+  noteAsked,
   type Options,
   type OwnCapabilities,
   type PortRefusal,
@@ -71,6 +72,7 @@ export const LISTING: Listing = {
   // text refused for one is read again, and its value written again (A write, A value written
   // again).
   constraints: ['min_length', 'max_length'],
+  valueLengths: ['min_length', 'max_length'],
   writes: false,
   // The value is a text: a write is given a text, and an accepted case's write appends its input
   // (A write).
@@ -104,25 +106,31 @@ export const CALLER_WRITE: IdentifierWriteRefusal = {
   limit: (_text, _format, limit, bound, index) => caller('limit', limit, { bound, index }),
 };
 
+/**
+ * The index, the count and the bound a refusal holds, each wherever the error holds it, so that one
+ * where none is due reaches the reader and fails.
+ */
+function figuresOf(thrown: object): Pick<PortRefusal, 'index' | 'count' | 'bound'> {
+  const out: { index?: number; count?: number; bound?: number | bigint } = {};
+  for (const key of ['index', 'count', 'bound'] as const) {
+    const held: unknown = Reflect.get(thrown, key);
+    if (typeof held === 'number' || typeof held === 'bigint') out[key] = held as number;
+    else if (held !== undefined) throw new TypeError(`the refusal's ${key} is no number`);
+  }
+  return out;
+}
+
 /** The library's refusal, or the reader's caller refusal, in what a read or a write threw. */
 export function refusalOf(thrown: unknown): PortRefusal | undefined {
   if (thrown instanceof CallerRefusal) return thrown.refusal;
   if (thrown instanceof IdentifierSyntaxError) {
-    return { kind: 'syntax', name: thrown.rule, index: thrown.index, caller: false };
+    return { kind: 'syntax', name: thrown.rule, ...figuresOf(thrown), caller: false };
   }
   if (thrown instanceof IdentifierLimitError) {
-    const { limit, bound, index } = thrown;
-    return { kind: 'limit', name: limit, bound, index, caller: false };
+    return { kind: 'limit', name: thrown.limit, ...figuresOf(thrown), caller: false };
   }
   if (thrown instanceof IdentifierConstraintError) {
-    const { constraint, count, bound } = thrown;
-    return {
-      kind: 'constraint',
-      name: constraint,
-      ...(count === undefined ? {} : { count }),
-      ...(bound === undefined ? {} : { bound }),
-      caller: false,
-    };
+    return { kind: 'constraint', name: thrown.constraint, ...figuresOf(thrown), caller: false };
   }
   return undefined;
 }
@@ -136,6 +144,27 @@ const PROFILE_OPTIONS: Readonly<Record<string, keyof IdentifierProfileDeclaratio
   exclude: 'exclude',
   normalization: 'normalization',
 };
+
+/** The names of the package's functions called since the last format made, not yet noted. */
+const CALLED: string[] = [];
+
+/**
+ * A function of the package, called through a recorder: the call is held by the function's own
+ * name, and then made, so that no hand-made stand-in is counted. The names are noted in the
+ * reader's tally when the format they went into is made ({@link noteCalled}): a case of options
+ * refused asks the factory alone, and a profile of a format not made is no question of its shape.
+ */
+function recorded<A extends unknown[], R>(called: (...args: A) => R): (...args: A) => R {
+  return (...args) => {
+    CALLED.push(called.name);
+    return called(...args);
+  };
+}
+
+/** Notes in the tally each call held since the last format made, once that format is made. */
+function noteCalled(): void {
+  for (const name of CALLED.splice(0)) noteAsked(name);
+}
 
 const BASES: readonly IdentifierBase[] = ['XID', 'ID', 'ASCII', 'NONE'];
 const FORMS: readonly Normalization[] = [
@@ -182,7 +211,7 @@ export function optionsOf(options: Options = {}): IdentifierFormatOptions {
     }
   }
   return {
-    profile: identifierProfile(declaration as Partial<IdentifierProfileDeclaration>),
+    profile: recorded(identifierProfile)(declaration as Partial<IdentifierProfileDeclaration>),
     ...lengths,
   };
 }
@@ -218,11 +247,15 @@ const GREATEST = 2048;
 export const IDENTIFIER: FormatAdapter = {
   listing: LISTING,
   factory: identifierFormat.name,
-  make: (options, asCaller) =>
-    identifierFormat({
+  make: (options, asCaller) => {
+    CALLED.length = 0;
+    const made = identifierFormat({
       ...optionsOf(options),
       ...(asCaller ? { readRefusal: CALLER_READ, writeRefusal: CALLER_WRITE } : {}),
-    }),
+    });
+    noteCalled();
+    return made;
+  },
   standard: { name: 'STANDARD_IDENTIFIER_FORMAT', format: STANDARD_IDENTIFIER_FORMAT },
   // An incoherent profile, and a length out of its range, are each a `RangeError`, of which a
   // refusal of a text is none.
@@ -244,6 +277,9 @@ export const IDENTIFIER: FormatAdapter = {
   around: { before: '\u{1F600}', after: '\u0301' },
   // The format reads a string alone (The capabilities).
   readsOctets: false,
+  // Every format the reader makes is of a profile made from the case's options, so every case's
+  // shape asks the profile's maker.
+  moreRequired: () => [identifierProfile.name],
 };
 
 /** The hub's own capability: a case whose answer turns on a joiner that a host of 15.1 admits. */
@@ -278,6 +314,7 @@ export const HAS_JOINERS = isXidContinue(0x200c);
  */
 const ASKED: Readonly<Record<string, number>> = {
   identifierFormat: 216,
+  identifierProfile: 10658,
   'isValid(a range of a string)': 4529,
   'isValid(string)': 4529,
   isWritable: 4529,
@@ -309,6 +346,7 @@ export const COUNTS: Counts = { run: 2182, skipped: { octets: 296 }, asked: ASKE
 /** How many times the reader asks each entry point on a host of Unicode 15.0. */
 const ASKED_ON_15_0: Readonly<Record<string, number>> = {
   identifierFormat: 216,
+  identifierProfile: 10122,
   'isValid(a range of a string)': 4222,
   'isValid(string)': 4222,
   isWritable: 4222,
