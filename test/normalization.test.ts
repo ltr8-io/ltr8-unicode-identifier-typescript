@@ -91,7 +91,7 @@ describe("NFKC_Casefold, derived from the host's normalization and case mappings
   // without it.
   const file = fileURLToPath(
     new URL(
-      '../.references/ltr8-unicode-identifier/ucd/18.0.0/DerivedNormalizationProps.txt',
+      '../.references/hubs/ltr8-unicode-identifier/ucd/18.0.0/DerivedNormalizationProps.txt',
       import.meta.url,
     ),
   );

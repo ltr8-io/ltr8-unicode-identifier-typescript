@@ -13,7 +13,9 @@ import { UNICODE_VERSIONS, unicodeOf, type UnicodeVersion } from '../src/version
 // point but the surrogates, and for the scripts over every name. The files are fetched and not
 // checked in, so each case skips without them.
 
-const UCD = fileURLToPath(new URL('../.references/ltr8-unicode-identifier/ucd/', import.meta.url));
+const UCD = fileURLToPath(
+  new URL('../.references/hubs/ltr8-unicode-identifier/ucd/', import.meta.url),
+);
 
 const NEWEST = UNICODE_VERSIONS[UNICODE_VERSIONS.length - 1] ?? '18.0';
 

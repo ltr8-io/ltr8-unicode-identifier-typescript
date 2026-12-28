@@ -1,13 +1,15 @@
 #!/usr/bin/env bash
 #
 # Fetches what this port reads of ltr8-unicode-identifier, the repository the ports of this library
-# share, into the gitignored .references/ directory:
+# share, into the gitignored .references/hubs/ltr8-unicode-identifier/:
 #
 # - ucd/, the Unicode data files, byte for byte as unicode.org serves them, one directory for each
 #   Unicode version. scripts/gen-identifier-tables.mjs generates the tables of src/ from them, and
 #   test/ucd-tables.test.ts holds the tables to them.
-# - conformance/cases/, the stated cases of the parser of identifiers, which
-#   test/hub/identifier.test.ts asks this library.
+# - conformance/cases/, the stated cases of the format of identifiers, written to version 3 of the
+#   case format, which test/hub/identifier.test.ts asks this library through the shared reader,
+#   test/hub/suite.ts. The reader looks for them at .references/hubs/<hub>/, as every TypeScript
+#   port's does.
 #
 # It is pinned to a commit by its full SHA, never a branch or a tag: the data a table is generated
 # from, and the cases this library is held to, change with a deliberate commit here and with nothing
@@ -20,8 +22,8 @@ set -euo pipefail
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 REF_DIR="$REPO_ROOT/.references"
 
-UCD_REPO="https://github.com/ltr8-io/ltr8-unicode-identifier"
-UCD_PIN="2468269e349cbcefefb1b2b3c75ebefedf829363"
+HUB_REPO="https://github.com/ltr8-io/ltr8-unicode-identifier"
+HUB_PIN="9e30c08eeffe4cefadcd5f778cd83600b3198955"
 
 if [ "${1:-}" = "--force" ]; then
   echo "==> --force: removing $REF_DIR"
@@ -38,6 +40,7 @@ fetch_pinned() {
   local dir="$1" url="$2" ref="$3"
   shift 3
   local path="$REF_DIR/$dir"
+  mkdir -p "$(dirname "$path")"
 
   if [ ! -d "$path/.git" ]; then
     echo "==> cloning $dir"
@@ -61,7 +64,7 @@ fetch_pinned() {
   echo "    $dir -> $(git -C "$path" rev-parse --short HEAD)"
 }
 
-fetch_pinned ltr8-unicode-identifier "$UCD_REPO" "$UCD_PIN" /ucd/ /conformance/cases/
+fetch_pinned hubs/ltr8-unicode-identifier "$HUB_REPO" "$HUB_PIN" /ucd/ /conformance/cases/
 
 echo
 echo "References ready in .references/"
