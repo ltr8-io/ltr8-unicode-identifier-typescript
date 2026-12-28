@@ -58,9 +58,27 @@ const FORMS: readonly Normalization[] = [
  */
 export function knownForm(form: Normalization): Normalization {
   if (!FORMS.includes(form)) {
-    throw new RangeError(`'${form}' is no normalization form: [${FORMS.join(', ')}]`);
+    throw new RangeError(`${named(form)} is no normalization form: [${FORMS.join(', ')}]`);
   }
   return form;
+}
+
+/**
+ * An option's value named in a message: a primitive quoted as it is spelt, and an object, a
+ * function or a symbol by its kind alone, so that no `toString` or `Symbol.toPrimitive` of the
+ * caller's is called to word it.
+ */
+export function named(value: unknown): string {
+  switch (typeof value) {
+    case 'object':
+      return value === null ? "'null'" : 'an object';
+    case 'function':
+      return 'a function';
+    case 'symbol':
+      return 'a symbol';
+    default:
+      return `'${String(value)}'`;
+  }
 }
 
 /**

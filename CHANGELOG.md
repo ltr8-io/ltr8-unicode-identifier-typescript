@@ -45,6 +45,11 @@ same in every port; its patch is this port's own.
   its profile after changes the format.
 - Changed: a refusal's methods are read once, where the format is made, and called with the
   caller's object as `this`.
+- Changed: `identifierProfile` and `identifierProfileOf` take a set only as a `string`, and
+  anything else is a `TypeError`: 1.1 iterated whatever it was given, an array or an object of the
+  caller's among them. A base or a form that is an object, a function or a symbol is named in the
+  `RangeError` by its kind, "an object", so no `toString` of the caller's is called to word it, and
+  a symbol is a `RangeError` where it was a `TypeError`; `normalize` names a form so too.
 - Changed: a value function that answers `null` or `undefined` is a `TypeError`. No 1.1 read took
   one.
 - Changed: the messages of `IdentifierConstraintError` and `IdentifierLimitError` name the format,

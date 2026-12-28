@@ -1,7 +1,7 @@
 import { quote } from '@ltr8/unicode-units';
 import { hostJudgement } from './host-version.js';
 import { ZWJ, ZWNJ, joinerPermitted } from './joining-controls.js';
-import { isNormalized, knownForm, type Normalization } from './normalization.js';
+import { isNormalized, knownForm, named, type Normalization } from './normalization.js';
 import { isDefaultIgnorable, isWhitespace } from './properties.js';
 import { isIdContinue, isIdStart, isNd, isXidContinue, isXidStart } from './xid.js';
 
@@ -51,9 +51,15 @@ export interface IdentifierProfile {
 
 const NO_CODE_POINTS: readonly number[] = Object.freeze([]);
 
-/** The set of code points `text` holds, sorted and distinct, and frozen: a profile is not changed. */
+/**
+ * The set of code points `text` holds, sorted and distinct, and frozen: a profile is not changed.
+ * Only a `string` is a text: anything else is a `TypeError`, and no iterator of the caller's is
+ * called for it.
+ */
 export function codePointSet(text: string | undefined): readonly number[] {
   if (text === undefined) return NO_CODE_POINTS;
+  const given: unknown = text;
+  if (typeof given !== 'string') throw new TypeError("a profile's set must be a string");
   const set = new Set<number>();
   for (const character of text) {
     const codePoint = character.codePointAt(0);
@@ -67,7 +73,7 @@ const BASES: readonly IdentifierBase[] = ['XID', 'ID', 'ASCII', 'NONE'];
 /** `base`, being one of the four: a base misspelled would otherwise be read as the empty set. */
 function knownBase(base: IdentifierBase): IdentifierBase {
   if (!BASES.includes(base)) {
-    throw new RangeError(`'${base}' is no identifier base: [${BASES.join(', ')}]`);
+    throw new RangeError(`${named(base)} is no identifier base: [${BASES.join(', ')}]`);
   }
   return base;
 }

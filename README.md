@@ -246,9 +246,12 @@ past 30, the identifier a format answers is refused when it is written or read a
 marks in a row, below). A JavaScript string is immutable and has no builder, so a write answers the
 text and the caller joins it.
 
-`isWritable`, like `isValid`, never throws for what it is given: it answers `false` for what is no
-string, where `write` throws a `TypeError`. A range that is not one is the caller's fault, and
-throws a `RangeError` from `isWritable` as from every read.
+`isWritable`, like `isValid`, never throws for the value it is given, but what the caller's own
+code throws: it answers `false` for what is no string, where `write` throws a `TypeError`. No check
+or read calls the caller's code for it, so here nothing does throw: a `Uint8Array`, a view over a
+detached or shrunk buffer, an `Array` and a revoked proxy are each no string, and a check answers
+`false` for each, a quiet read `undefined`. This port reads no octets. A range that is not one is
+the caller's fault, and throws a `RangeError` from `isWritable` as from every read.
 
 Every figure a format answers or hands a refusal is a `number`, since every value one can take is a
 safe integer: an index, `from` and `to`, a count and a bound, each at most 65,536. No figure is a

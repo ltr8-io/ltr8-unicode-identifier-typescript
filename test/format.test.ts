@@ -6,10 +6,12 @@ import {
   identifierFormat,
   IdentifierLimitError,
   identifierProfile,
+  identifierProfileOf,
   type IdentifierReadRefusal,
   IdentifierSyntaxError,
   type IdentifierValue,
   type IdentifierWriteRefusal,
+  normalize,
   STANDARD_IDENTIFIER_FORMAT,
 } from '../src/index.js';
 import { refusalOf } from './refusal-of.js';
@@ -792,5 +794,136 @@ describe('the second fix round', () => {
     expect(() =>
       identifierFormat({ readRefusal: null as unknown as IdentifierReadRefusal }),
     ).toThrow(TypeError);
+  });
+});
+
+describe('what is no text, and a profile declared', () => {
+  /** Things that are no string, each counting every call of the caller's methods it carries. */
+  function noTexts(calls: string[]): readonly (readonly [string, unknown])[] {
+    const count = (name: string, answer: () => unknown) => (): unknown => {
+      calls.push(name);
+      return answer();
+    };
+    const octets = new TextEncoder().encode('_ab_');
+    const atOffset = new Uint8Array(octets.buffer, 1, 2);
+    const detached = new Uint8Array(new TextEncoder().encode('ab').buffer);
+    (detached.buffer as ArrayBuffer & { transfer(): ArrayBuffer }).transfer();
+    const resizable = new (
+      ArrayBuffer as unknown as new (
+        length: number,
+        options: { maxByteLength: number },
+      ) => ArrayBuffer & { resize(length: number): void }
+    )(4, { maxByteLength: 8 });
+    const outOfBounds = new Uint8Array(resizable, 2, 2);
+    resizable.resize(1);
+    class Lying extends Uint8Array {}
+    Object.defineProperty(Lying, Symbol.species, { get: count('species', () => Uint8Array) });
+    const lying = Object.defineProperties(new Lying([97, 98]), {
+      [Symbol.iterator]: { value: count('iterator', () => [97][Symbol.iterator]()) },
+      subarray: { value: count('subarray', () => new Uint8Array([97])) },
+    });
+    const sparse: unknown[] = [];
+    sparse[1] = 'a';
+    class Listed extends Array<string> {}
+    const listed = Listed.from(['a', 'b']);
+    const iterated = ['a', 'b'];
+    Object.defineProperty(iterated, Symbol.iterator, {
+      value: count('iterator', () => ['a'][Symbol.iterator]()),
+    });
+    const revocable = Proxy.revocable({}, {});
+    revocable.revoke();
+    const boxed = Object.defineProperties(Object('ab') as object, {
+      [Symbol.iterator]: { value: count('iterator', () => ['a'][Symbol.iterator]()) },
+      toString: { value: count('toString', () => 'ab') },
+      valueOf: { value: count('valueOf', () => 'ab') },
+    });
+    return [
+      ['octets', octets],
+      ['a view at an offset', atOffset],
+      ['a view over a detached buffer', detached],
+      ['a view out of its shrunk buffer', outOfBounds],
+      ['a view of length 0', new Uint8Array(0)],
+      ['a Uint8Array whose iterator, subarray and species lie', lying],
+      ['a sparse Array', sparse],
+      ['an Array subclass', listed],
+      ['an Array with its own iterator', iterated],
+      ['a revoked proxy', revocable.proxy],
+      ['a String object with its own iterator and toString', boxed],
+    ];
+  }
+
+  it('a check answers false and a quiet read undefined, and a read or a write throws TypeError', () => {
+    const calls: string[] = [];
+    const never: IdentifierValue<unknown> = () => {
+      calls.push('value');
+      return 1;
+    };
+    for (const format of [STANDARD_IDENTIFIER_FORMAT, identifierFormat({ profile: FOLDED })]) {
+      for (const [name, given] of noTexts(calls)) {
+        const text = given as string;
+        expect(format.isValid(text), name).toBe(false);
+        expect(format.isWritable(text), name).toBe(false);
+        expect(format.isWritable(text, 0, 1), name).toBe(false);
+        expect(format.tryRead(text), name).toBeUndefined();
+        expect(format.tryReadString(text), name).toBeUndefined();
+        expect(format.tryReadValue(text, never), name).toBeUndefined();
+        expect(() => format.read(text), name).toThrow(TypeError);
+        expect(() => format.readString(text), name).toThrow(TypeError);
+        expect(() => format.readValue(text, never), name).toThrow(TypeError);
+        expect(() => format.write(text), name).toThrow(TypeError);
+      }
+    }
+    expect(calls).toStrictEqual([]);
+  });
+
+  it('identifierProfile and identifierProfileOf read each member once and call none of its code', () => {
+    const turns: readonly (readonly [string, readonly unknown[]])[] = [
+      ['start', ['ASCII', 'BOGUS']],
+      ['continue', ['ASCII', 'NONE']],
+      ['startAdd', ['_', '1']],
+      ['continueAdd', ['-', '\u0000']],
+      ['medial', ['.', 'a']],
+      ['exclude', ['z', '']],
+      ['normalization', ['NFKC_CASEFOLD', 'BOGUS']],
+    ];
+    const whole = { start: 'XID', continue: 'XID', normalization: 'NFC' } as const;
+    for (const [name, values] of turns) {
+      const first = identifierProfile({ [name]: values[0] });
+      expect(identifierProfile(turning({}, name, values)), name).toStrictEqual(first);
+      const of = identifierProfileOf(turning(whole, name, values));
+      expect(of, name).toStrictEqual(identifierProfileOf({ ...whole, [name]: values[0] }));
+    }
+    const calls: string[] = [];
+    const boxed = Object.defineProperties(Object('_') as object, {
+      [Symbol.iterator]: {
+        value: () => {
+          calls.push('iterator');
+          return ['_'][Symbol.iterator]();
+        },
+      },
+    });
+    const worded = {
+      toString: () => {
+        calls.push('toString');
+        return 'XID';
+      },
+      [Symbol.toPrimitive]: () => {
+        calls.push('toPrimitive');
+        return 'XID';
+      },
+    };
+    for (const set of ['startAdd', 'continueAdd', 'medial', 'exclude']) {
+      expect(() => identifierProfile({ [set]: boxed }), set).toThrow(TypeError);
+      expect(() => identifierProfile({ [set]: ['_'] }), set).toThrow(TypeError);
+    }
+    expect(() => identifierProfile({ start: worded as never })).toThrow(
+      'an object is no identifier base',
+    );
+    expect(() => identifierProfile({ normalization: worded as never })).toThrow(
+      'an object is no normalization form',
+    );
+    expect(() => normalize(worded as never, 'a')).toThrow('an object is no normalization form');
+    expect(() => normalize(Symbol('NFC') as never, 'a')).toThrow('a symbol is no normalization');
+    expect(calls).toStrictEqual([]);
   });
 });
