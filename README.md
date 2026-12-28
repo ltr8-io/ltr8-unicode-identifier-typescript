@@ -144,6 +144,11 @@ identifier in NFC. A caller states what differs:
 | `exclude`           | Characters removed from every set                                           |
 | `normalization`     | The form a name must be in                                                  |
 
+Each set is given as a `string`, and is its code points; anything else is a `TypeError`, an array
+or another iterable among them, and no iterator of the caller's is called. A base or a form that is
+none of its names is a `RangeError`, a symbol among them; one that is an object, a function or a
+symbol is named in the message by its kind, and none of its code is called.
+
 It throws a `RangeError` for a profile that would admit nothing or admit ambiguously. The profile
 built is a record of `startBase`, `continueBase`, the four sets as sorted code points, and
 `normalization`.
@@ -576,17 +581,19 @@ That is the whole of it. The tables, their encoding and the resolution of script
 
 The parser is removed, and no alias is kept. Each removed name, and what replaces it:
 
-| 1.1                                                                   | Now                                                                                                |
-| --------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
-| `identifierParser({ profile, minLength, maxLength })`                 | `identifierFormat({ profile, minLength, maxLength })`; the profile may be left out                 |
-| `identifierParser({ profile: identifierProfile() })`                  | `STANDARD_IDENTIFIER_FORMAT`                                                                       |
-| `IdentifierParser`, `IdentifierParserOptions`                         | `IdentifierFormat`, `IdentifierFormatOptions`                                                      |
-| `parser.parse(text)`, `parser.tryParse(text)`, `parser.isValid(text)` | `format.read(text)`, `format.tryRead(text)`, `format.isValid(text)`                                |
-| `parser.refusal(text)`, a record                                      | the error `format.read` throws, whose members are the record's; or a `readRefusal` of the caller's |
-| `IdentifierRefusal`, `IdentifierSyntaxRefusal`                        | `IdentifierSyntaxError`, whose `rule` and `index` the record held                                  |
-| `IdentifierConstraintRefusal`                                         | `IdentifierConstraintError`, whose `constraint` and `bound` the record held, and now its `count`   |
-| `IdentifierLimitRefusal`                                              | `IdentifierLimitError`, whose `limit`, `bound` and `index` the record held                         |
-| `parser.options`                                                      | `format.options`, the same three members                                                           |
+| 1.1                                                                                         | Now                                                                                                |
+| ------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| `identifierParser({ profile, minLength, maxLength })`                                       | `identifierFormat({ profile, minLength, maxLength })`; the profile may be left out                 |
+| `identifierParser({ profile: identifierProfile() })`                                        | `STANDARD_IDENTIFIER_FORMAT`                                                                       |
+| `IdentifierParser`, `IdentifierParserOptions`                                               | `IdentifierFormat`, `IdentifierFormatOptions`                                                      |
+| `parser.parse(text)`, `parser.tryParse(text)`, `parser.isValid(text)`                       | `format.read(text)`, `format.tryRead(text)`, `format.isValid(text)`                                |
+| `parser.refusal(text)`, a record                                                            | the error `format.read` throws, whose members are the record's; or a `readRefusal` of the caller's |
+| `IdentifierRefusal`, `IdentifierSyntaxRefusal`                                              | `IdentifierSyntaxError`, whose `rule` and `index` the record held                                  |
+| `IdentifierConstraintRefusal`                                                               | `IdentifierConstraintError`, whose `constraint` and `bound` the record held, and now its `count`   |
+| `IdentifierLimitRefusal`                                                                    | `IdentifierLimitError`, whose `limit`, `bound` and `index` the record held                         |
+| `parser.options`                                                                            | `format.options`, the same three members                                                           |
+| a set given to `identifierProfile` or `identifierProfileOf` as an array or another iterable | a `string` of its code points; anything else is a `TypeError`                                      |
+| a symbol given as a base or a form, a `TypeError`                                           | a `RangeError`, as any other value that is none of the names                                       |
 
 Every read answers each text as the parser of the same options did, for the same rule at the same
 index.

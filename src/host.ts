@@ -33,13 +33,19 @@ export function hostAssigns(codePoint: number): boolean {
   return codePoint >>> 0 === codePoint && codePoint <= 0x10ffff && !unassigned(codePoint);
 }
 
-/** {@link hostProperty}, or `undefined` where the host knows no such property or value. */
+/**
+ * {@link hostProperty}, or `undefined` where the host knows no such property or value: the
+ * `SyntaxError` its regular expression throws then. Anything else it throws, a stack overflow
+ * among them, passes through, so that no fault of the host is cached as a script it lacks.
+ */
 export function hostPropertyIfKnown(
   property: string,
 ): ((codePoint: number) => boolean) | undefined {
+  // eslint-disable-next-line no-restricted-syntax -- the host's answer that it knows no such property is a SyntaxError, and no other error is caught
   try {
     return hostProperty(property);
-  } catch {
-    return undefined;
+  } catch (error) {
+    if (error instanceof SyntaxError) return undefined;
+    throw error;
   }
 }

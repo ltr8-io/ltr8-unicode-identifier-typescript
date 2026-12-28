@@ -14,6 +14,7 @@ import {
   normalize,
   STANDARD_IDENTIFIER_FORMAT,
 } from '../src/index.js';
+import { hostPropertyIfKnown } from '../src/host.js';
 import { refusalOf } from './refusal-of.js';
 
 /**
@@ -925,5 +926,131 @@ describe('what is no text, and a profile declared', () => {
     expect(() => normalize(worded as never, 'a')).toThrow('an object is no normalization form');
     expect(() => normalize(Symbol('NFC') as never, 'a')).toThrow('a symbol is no normalization');
     expect(calls).toStrictEqual([]);
+  });
+});
+
+describe('a profile read while the format is made', () => {
+  const TEXTS = ['_a', 'a$', 'a.b', 'ab', 'Ab', 'a', E_AND_ACUTE, '1a', '2a'];
+
+  /** What a format answers of a few texts: each read, check and write, or what each throws. */
+  function asked(format: ReturnType<typeof identifierFormat>): unknown[] {
+    return TEXTS.flatMap((text) => [
+      outcome(() => format.read(text)),
+      format.isValid(text),
+      format.isWritable(text),
+      outcome(() => format.write(text)),
+    ]);
+  }
+
+  /** A profile whose `name` answers `first`, then `second` at every later read, and its reads. */
+  function turningProfile(name: string, first: unknown, second: unknown) {
+    const reads = { count: 0 };
+    const profile = Object.defineProperty({ ...identifierProfile() }, name, {
+      enumerable: true,
+      get: () => (reads.count++ === 0 ? first : second),
+    });
+    return { profile, reads };
+  }
+
+  it.each([
+    ['startBase', 'ASCII', 'BOGUS'],
+    ['continueBase', 'ASCII', 'BOGUS'],
+    ['normalization', 'NFKC_CASEFOLD', 'BOGUS'],
+    ['startAdd', [0x5f], [Number.NaN]],
+    ['continueAdd', [0x24], [Number.NaN]],
+    ['medial', [0x2e], [Number.NaN]],
+    ['exclude', [0x61], [Number.NaN]],
+  ] as const)(
+    'each member is read once: %s answering two values in turn',
+    (name, first, second) => {
+      const { profile, reads } = turningProfile(name, first, second);
+      const format = identifierFormat({ profile: profile });
+      expect(reads.count, name).toBe(1);
+      const expected = identifierFormat({
+        profile: { ...identifierProfile(), [name]: first },
+      });
+      expect(format.options, name).toStrictEqual(expected.options);
+      expect(asked(format), name).toStrictEqual(asked(expected));
+    },
+  );
+
+  /** A code point each set may hold in a coherent profile, and a second. */
+  const HELD = {
+    startAdd: [0x5f, 0x24],
+    continueAdd: [0x5f, 0x24],
+    medial: [0x2e, 0x2d],
+    exclude: [0x5f, 0x24],
+  } as const;
+
+  it.each(['startAdd', 'continueAdd', 'medial', 'exclude'] as const)(
+    'an element of %s is read once: a code point, then NaN',
+    (name) => {
+      const [held] = HELD[name];
+      let reads = 0;
+      const set: number[] = [0];
+      Object.defineProperty(set, 0, {
+        enumerable: true,
+        get: () => (reads++ === 0 ? held : Number.NaN),
+      });
+      const format = identifierFormat({ profile: { ...identifierProfile(), [name]: set } });
+      expect(reads, name).toBe(1);
+      expect(format.options.profile[name], name).toStrictEqual([held]);
+      const expected = identifierFormat({ profile: { ...identifierProfile(), [name]: [held] } });
+      expect(asked(format), name).toStrictEqual(asked(expected));
+    },
+  );
+
+  it.each(['startAdd', 'continueAdd', 'medial', 'exclude'] as const)(
+    'the length of %s is read once: 1, then 2',
+    (name) => {
+      let reads = 0;
+      const set = new Proxy([...HELD[name]], {
+        get: (target, key): unknown =>
+          key === 'length' ? (reads++ === 0 ? 1 : 2) : Reflect.get(target, key),
+      });
+      const format = identifierFormat({ profile: { ...identifierProfile(), [name]: set } });
+      expect(reads, name).toBe(1);
+      expect(format.options.profile[name], name).toStrictEqual([HELD[name][0]]);
+    },
+  );
+});
+
+describe("the host's answer that it knows no property", () => {
+  it('is undefined for a SyntaxError alone, and any other error passes through', () => {
+    expect(hostPropertyIfKnown('Script=NoSuchScript')).toBeUndefined();
+    const host = globalThis.RegExp;
+    const fault = new RangeError('Maximum call stack size exceeded');
+    globalThis.RegExp = function () {
+      throw fault;
+    } as unknown as RegExpConstructor;
+    try {
+      expect(() => hostPropertyIfKnown('Script=Latin')).toThrow(fault);
+    } finally {
+      globalThis.RegExp = host;
+    }
+    expect(hostPropertyIfKnown('Script=Latin')?.(0x61)).toBe(true);
+  });
+});
+
+describe('a base or a form that is a function', () => {
+  it('is named by its kind, and its toString is never called', () => {
+    let calls = 0;
+    const given = Object.assign(() => 'XID', {
+      toString: () => {
+        calls++;
+        return 'XID';
+      },
+    });
+    expect(() => identifierProfile({ start: given as never })).toThrow(
+      'a function is no identifier base',
+    );
+    expect(() => identifierProfile({ continue: given as never })).toThrow(
+      'a function is no identifier base',
+    );
+    expect(() => identifierProfile({ normalization: given as never })).toThrow(
+      'a function is no normalization form',
+    );
+    expect(() => normalize(given as never, 'a')).toThrow('a function is no normalization form');
+    expect(calls).toBe(0);
   });
 });

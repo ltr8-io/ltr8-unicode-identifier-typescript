@@ -32,10 +32,12 @@ export default defineConfig(
   {
     // A check answers what the value is and never throws for it, and what the caller's own code
     // throws passes through: a `catch` would hide a fault of the library as an answer. The one
-    // `try` of the source is `host.ts`'s, which asks the host's regular expressions at load
-    // whether they know a property, and is no check.
+    // `try` of the source is `host.ts`'s `hostPropertyIfKnown`, which asks the host's regular
+    // expressions whether they know a script. It runs the first time `script.ts`'s
+    // `hostScripts()` is called, which a check can reach, and its answer is cached; so it catches
+    // the host's `SyntaxError` alone and rethrows anything else, and is allowed by a comment at
+    // the line.
     files: ['src/**/*.ts'],
-    ignores: ['src/host.ts'],
     rules: {
       'no-restricted-syntax': [
         'error',
