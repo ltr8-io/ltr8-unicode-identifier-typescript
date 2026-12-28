@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { newlyAssignedRanges } from '../src/version-tables.js';
-import { detectUnicodeVersion, hostUnicodeVersion } from '../src/host-version.js';
+import {
+  describeHostUnicode,
+  detectUnicodeVersion,
+  hostJudgement,
+  hostUnicodeVersion,
+} from '../src/host-version.js';
 import {
   UNICODE_VERSIONS,
   unicodeLatest,
@@ -230,5 +235,25 @@ describe('the host', () => {
 
     const stated = UNICODE_VERSIONS.find((version) => version === process.versions.unicode);
     if (stated !== undefined) expect(detected).toEqual({ version: stated, carried: true });
+  });
+
+  it('is named in a report as the version it carries', () => {
+    const { version, carried } = hostUnicodeVersion();
+    expect(describeHostUnicode()).toBe(
+      carried ? `Unicode ${version}` : `Unicode before ${version}`,
+    );
+    const stated = UNICODE_VERSIONS.find((carried) => carried === process.versions.unicode);
+    if (stated !== undefined) expect(describeHostUnicode()).toBe(`Unicode ${stated}`);
+  });
+
+  it('adds to a report nothing of ASCII, and else the version that judged', () => {
+    const named = describeHostUnicode();
+    expect(hostJudgement(0x41)).toBe('');
+    expect(hostJudgement(0x7f)).toBe('');
+    // U+00E9 is assigned in every version, and U+FFFF, a noncharacter, in none.
+    expect(hostJudgement(0xe9)).toBe(` (judged by ${named})`);
+    expect(hostJudgement(0xffff)).toBe(
+      ` -- ${named}, the version of this host's character data, does not assign it`,
+    );
   });
 });

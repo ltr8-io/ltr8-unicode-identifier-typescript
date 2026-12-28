@@ -49,7 +49,7 @@ const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const OUTPUT_PATH = join(REPO_ROOT, 'src/version-tables.ts');
 const JOINING_PATH = join(REPO_ROOT, 'src/joining-tables.ts');
 const SCRIPTS_PATH = join(REPO_ROOT, 'src/script-tables.ts');
-const DATA_DIR = join(REPO_ROOT, '.references/ltr8-unicode-identifier/ucd');
+const DATA_DIR = join(REPO_ROOT, '.references/hubs/ltr8-unicode-identifier/ucd');
 
 /* ------------------------------------------------------------------------------ data files --- */
 

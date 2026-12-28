@@ -54,6 +54,8 @@ jobs:
       # The tests run on this runner's own Unicode data, whichever version it carries.
       - name: Test
         run: npm test
+        env:
+          LTR8_REQUIRE_HUB_VECTORS: '1'
 
       - name: Build
         run: npm run build
