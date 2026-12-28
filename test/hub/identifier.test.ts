@@ -2,20 +2,25 @@ import { describe, expect, it } from 'vitest';
 
 import {
   IdentifierConstraintError,
+  type IdentifierFormat,
   identifierFormat,
   identifierProfile,
   type IdentifierLimit,
   IdentifierLimitError,
+  type IdentifierReadRefusal,
   IdentifierSyntaxError,
+  type IdentifierWriteRefusal,
   STANDARD_IDENTIFIER_FORMAT,
 } from '../../src/index.js';
 import {
+  AROUND,
   CALLER_READ,
   CALLER_WRITE,
   CallerRefusal,
   COUNTS,
   COUNTS_ON_15_0,
   HAS_JOINERS,
+  handedBy,
   HUB as HUB_NAME,
   identifierAdapter,
   IDENTIFIER,
@@ -72,14 +77,18 @@ function first(fits: (c: HubCase) => boolean): HubCase {
 
 type Member = (...args: unknown[]) => unknown;
 
-/** What the reader finds in `c` where `member` of its format answers as `planted`. */
+/**
+ * What the reader finds in `c` where `member` of its format answers as `planted`, through `by`,
+ * the hub's adapter otherwise.
+ */
 function planted(
   c: HubCase,
   member: string,
   plant: (original: Member, caller: boolean) => Member,
+  by?: Adapter,
 ): readonly string[] {
   if (HUB === undefined) return [];
-  const adapter = plantedAdapter(HUB.adapter, c.format, (made, caller) =>
+  const adapter = plantedAdapter(by ?? HUB.adapter, c.format, (made, caller) =>
     withMember(made, member, (original) => plant(original, caller)),
   );
   return judgeCase({ ...HUB, adapter }, c);
@@ -198,12 +207,10 @@ describe.skipIf(HUB === undefined)(
         caller
           ? refusing(
               () =>
-                new CallerRefusal({
-                  kind: 'constraint',
-                  name: 'MAX_LENGTH',
-                  count: count + 1,
-                  caller: true,
-                }),
+                new CallerRefusal(
+                  { kind: 'constraint', name: 'MAX_LENGTH', count: count + 1, caller: true },
+                  { format: STANDARD_IDENTIFIER_FORMAT },
+                ),
             )(original)
           : original;
       expect(said(planted(c, 'read', other))).toContain(
@@ -377,6 +384,42 @@ describe.skipIf(HUB === undefined)('a ranged read, planted to read past its rang
   }
 });
 
+describe.skipIf(HUB === undefined)('a range read after a character beyond U+FFFF', () => {
+  // The range starts two string indexes in and one code point in, so a start counted in code
+  // points moves every index the read refuses at. With a character of one unit before it, the two
+  // counts agree, and nothing the reader asks tells them apart.
+  it("is the reader's, one code point of two string indexes", () => {
+    expect(IDENTIFIER.around).toBe(AROUND);
+    expect(AROUND.before.length).toBe(2);
+    expect(Array.from(AROUND.before)).toHaveLength(1);
+    expect(AROUND.before.codePointAt(0)).toBeGreaterThan(0xffff);
+  });
+
+  it("fails a library that counts a range's start in code points, and only so", () => {
+    const c = first((o) => o.refused?.reason === 'NOT_START_CHARACTER');
+    // The library's refusal of a range, at the index a start counted in code points gives.
+    const inCodePoints =
+      (original: Member, caller: boolean): Member =>
+      (...args) => {
+        const [text, from] = args as [string, number | undefined];
+        if (caller || from === undefined) return original(...args);
+        try {
+          return original(...args);
+        } catch (caught) {
+          if (!(caught instanceof IdentifierSyntaxError)) throw caught;
+          const index = caught.index - from + Array.from(text.slice(0, from)).length;
+          throw new IdentifierSyntaxError('planted', { rule: caught.rule, index });
+        }
+      };
+    expect(said(planted(c, 'read', inCodePoints))).toContain('read(a range of a string)');
+    const ascii: Adapter = {
+      ...identifierAdapter(),
+      formats: { identifier: { ...IDENTIFIER, around: { ...AROUND, before: 'x' } } },
+    };
+    expect(planted(c, 'read', inCodePoints, ascii)).toEqual([]);
+  });
+});
+
 describe.skipIf(HUB === undefined)('a refusal for a constraint', () => {
   // The contract: "The port refuses with its constraint refusal, naming that option or rule, and
   // no index." The reader holds it of a read; a write's index it compares of no refusal, so this
@@ -419,6 +462,144 @@ describe.skipIf(HUB === undefined)('a refusal for a constraint', () => {
     expect(said(planted(c, 'read', refusing(placed)))).toContain(
       ': an index, where the refusal names no position',
     );
+  });
+});
+
+/** The caller's refusal a read of all of `c`'s input throws, where it throws one. */
+function handedOn(c: HubCase): CallerRefusal | undefined {
+  if (c.input === undefined || c.octets !== undefined) return undefined;
+  try {
+    identifierFormat({
+      ...optionsOf(c.options),
+      readRefusal: CALLER_READ,
+      writeRefusal: CALLER_WRITE,
+    }).read(c.input);
+  } catch (thrown) {
+    return thrown instanceof CallerRefusal ? thrown : undefined;
+  }
+  return undefined;
+}
+
+/** What the reader finds in `c` where its caller's refusals are handed as `read` and `write` hand. */
+function handedAs(
+  c: HubCase,
+  read: IdentifierReadRefusal,
+  write: IdentifierWriteRefusal,
+): readonly string[] {
+  return judgedBy(
+    {
+      ...identifierAdapter(),
+      formats: { identifier: { ...IDENTIFIER, more: handedBy(read, write) } },
+    },
+    c,
+  );
+}
+
+/** A case refused for a syntax of a value the form made, of `EMPTY` or of another reason. */
+const formed = (empty: boolean) => (c: HubCase) => {
+  const handed = handedOn(c);
+  return (
+    handed?.handed.value !== undefined &&
+    handed.refusal.kind === 'syntax' &&
+    (handed.refusal.name === 'EMPTY') === empty
+  );
+};
+/** A case refused for a syntax where the form left the text. */
+const unformed = (c: HubCase) => {
+  const handed = handedOn(c);
+  return handed?.refusal.kind === 'syntax' && handed.handed.value === undefined;
+};
+const kindOf = (kind: string) => (c: HubCase) => handedOn(c)?.refusal.kind === kind;
+
+type Read = IdentifierReadRefusal;
+type Write = IdentifierWriteRefusal;
+const syntaxRead = (
+  hand: (...args: Parameters<Read['syntax']>) => Parameters<Read['syntax']>,
+): Read => ({ ...CALLER_READ, syntax: (...args) => CALLER_READ.syntax(...hand(...args)) });
+const syntaxWrite = (
+  hand: (...args: Parameters<Write['syntax']>) => Parameters<Write['syntax']>,
+): Write => ({ ...CALLER_WRITE, syntax: (...args) => CALLER_WRITE.syntax(...hand(...args)) });
+
+describe.skipIf(HUB === undefined)("a caller's refusal handed other than the library hands", () => {
+  // Each is a case the reader passes as the library answers. The caller's refusals are then
+  // handed something else, and the case fails on it.
+  it('fails a read handed no value where the form changed the text', () => {
+    const c = first(formed(false));
+    const read = syntaxRead((t, f, to, fm, r, i) => [t, f, to, fm, r, i, undefined, undefined]);
+    expect(said(handedAs(c, read, CALLER_WRITE))).toContain(
+      "read(a range of a string): a caller's syntax was handed the value none where the form changed",
+    );
+  });
+
+  it('fails a write handed no value where the form changed the text', () => {
+    const c = first(formed(false));
+    const write = syntaxWrite((t, fm, r, i) => [t, fm, r, i, undefined, undefined]);
+    const found = said(handedAs(c, CALLER_READ, write));
+    expect(found).toContain("write: a caller's syntax was handed the value none where the form");
+    expect(found).not.toContain('read(');
+  });
+
+  it('fails an EMPTY handed another index into the value the form emptied', () => {
+    const c = first(formed(true));
+    const read = syntaxRead((t, f, to, fm, r, i, v) => [t, f, to, fm, r, i, v, 1]);
+    expect(said(handedAs(c, read, CALLER_WRITE))).toContain(
+      "a caller's syntax was handed the index 1 into the value, not 0",
+    );
+  });
+
+  it('fails a syntax handed another index into the value, or another value', () => {
+    const c = first(formed(false));
+    const moved = syntaxRead((t, f, to, fm, r, i, v, vi) => [t, f, to, fm, r, i, v, (vi ?? 0) + 1]);
+    expect(said(handedAs(c, moved, CALLER_WRITE))).toMatch(
+      /a caller's syntax was handed the index \d+ into the value, not \d+/u,
+    );
+    const other = syntaxWrite((t, fm, r, i, v, vi) => [t, fm, r, i, `${v ?? ''}x`, vi]);
+    expect(said(handedAs(c, CALLER_READ, other))).toContain(", not the form's");
+  });
+
+  it('fails a syntax handed a value where the form left the text, or an index into none', () => {
+    const c = first(unformed);
+    const value = syntaxRead((t, f, to, fm, r, i) => [t, f, to, fm, r, i, t.slice(f, to), 0]);
+    expect(said(handedAs(c, value, CALLER_WRITE))).toContain('where the form left the text');
+    const index = syntaxWrite((t, fm, r, i) => [t, fm, r, i, undefined, 0]);
+    expect(said(handedAs(c, CALLER_READ, index))).toContain('the index 0 into no value');
+  });
+
+  it('fails a syntax handed another text, another range or another format', () => {
+    const c = first(unformed);
+    const slice = syntaxRead((t, f, to, ...rest) => [t.slice(f, to), 0, to - f, ...rest]);
+    expect(said(handedAs(c, slice, CALLER_WRITE))).toContain(
+      "read(a range of a string): a caller's refusal was handed the text",
+    );
+    const range = syntaxRead((t, f, to, ...rest) => [t, f + 1, to, ...rest]);
+    expect(said(handedAs(c, range, CALLER_WRITE))).toMatch(
+      /a caller's refusal was handed \[\d+, \d+\), not \[\d+, \d+\)/u,
+    );
+    const standard = syntaxWrite((t, _fm, ...rest) => [t, STANDARD_IDENTIFIER_FORMAT, ...rest]);
+    expect(said(handedAs(c, CALLER_READ, standard))).toContain(
+      "write: a caller's refusal was handed another format than the one that refused",
+    );
+  });
+
+  it('fails a length or a limit handed another text, another range or another format', () => {
+    const other: IdentifierFormat = STANDARD_IDENTIFIER_FORMAT;
+    const read: Read = {
+      ...CALLER_READ,
+      length: (t, f, to, _fm, ...rest) => CALLER_READ.length(`${t}x`, f, to, other, ...rest),
+      limit: (t, f, to, fm, ...rest) => CALLER_READ.limit(t, f, to + 1, fm, ...rest),
+    };
+    const write: Write = {
+      ...CALLER_WRITE,
+      length: (_fm, ...rest) => CALLER_WRITE.length(other, ...rest),
+      limit: (t, fm, ...rest) => CALLER_WRITE.limit(`${t}x`, fm, ...rest),
+    };
+    const length = said(handedAs(first(kindOf('constraint')), read, write));
+    expect(length).toContain("read(string): a caller's refusal was handed the text");
+    expect(length).toContain("read(string): a caller's refusal was handed another format");
+    expect(length).toContain("write: a caller's refusal was handed another format");
+    const limit = said(handedAs(first(kindOf('limit')), read, write));
+    expect(limit).toMatch(/read\(string\): a caller's refusal was handed \[0, \d+\), not/u);
+    expect(limit).toContain("write: a caller's refusal was handed the text");
   });
 });
 

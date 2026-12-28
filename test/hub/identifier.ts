@@ -2,6 +2,7 @@ import * as PACKAGE from '../../src/index.js';
 import {
   IdentifierConstraintError,
   type IdentifierBase,
+  type IdentifierFormat,
   identifierFormat,
   type IdentifierFormatOptions,
   IdentifierLimitError,
@@ -10,8 +11,10 @@ import {
   type IdentifierReadRefusal,
   IdentifierSyntaxError,
   type IdentifierValue,
+  identifierViolation,
   type IdentifierWriteRefusal,
   isXidContinue,
+  normalize,
   type Normalization,
   STANDARD_IDENTIFIER_FORMAT,
 } from '../../src/index.js';
@@ -82,31 +85,57 @@ export const LISTING: Listing = {
   writesByText: true,
 };
 
+/**
+ * What a caller's refusal was handed beside the figures it answers: the text, of each but a
+ * write's length, which is handed none; the range of a read; the format that refused; and of a
+ * syntax, the value and the index into it.
+ */
+export interface Handed {
+  readonly text?: string;
+  readonly from?: number;
+  readonly to?: number;
+  readonly format: IdentifierFormat;
+  readonly value?: string | undefined;
+  readonly valueIndex?: number | undefined;
+}
+
 /** A refusal the reader's caller refusals give, holding what the library handed them. */
 export class CallerRefusal extends Error {
-  constructor(readonly refusal: PortRefusal) {
+  constructor(
+    readonly refusal: PortRefusal,
+    readonly handed: Handed,
+  ) {
     super('the reader’s caller refusal');
   }
 }
 
-function caller(kind: RefusalKind, name: string, more: Partial<PortRefusal> = {}): CallerRefusal {
-  return new CallerRefusal({ kind, name, ...more, caller: true });
+function caller(
+  kind: RefusalKind,
+  name: string,
+  more: Partial<PortRefusal>,
+  handed: Handed,
+): CallerRefusal {
+  return new CallerRefusal({ kind, name, ...more, caller: true }, handed);
 }
 
-/** The reader's read refusal: each method answers what it is handed. */
+/** The reader's read refusal: each method answers what it is handed, and holds the rest. */
 export const CALLER_READ: IdentifierReadRefusal = {
-  syntax: (_text, _from, _to, _format, rule, index) => caller('syntax', rule, { index }),
-  length: (_text, _from, _to, _format, constraint, count, bound) =>
-    caller('constraint', constraint, { count, bound }),
-  limit: (_text, _from, _to, _format, limit, bound, index) =>
-    caller('limit', limit, { bound, index }),
+  syntax: (text, from, to, format, rule, index, value, valueIndex) =>
+    caller('syntax', rule, { index }, { text, from, to, format, value, valueIndex }),
+  length: (text, from, to, format, constraint, count, bound) =>
+    caller('constraint', constraint, { count, bound }, { text, from, to, format }),
+  limit: (text, from, to, format, limit, bound, index) =>
+    caller('limit', limit, { bound, index }, { text, from, to, format }),
 };
 
-/** The reader's write refusal: each method answers what it is handed. */
+/** The reader's write refusal: each method answers what it is handed, and holds the rest. */
 export const CALLER_WRITE: IdentifierWriteRefusal = {
-  syntax: (_text, _format, rule, index) => caller('syntax', rule, { index }),
-  length: (_format, constraint, count, bound) => caller('constraint', constraint, { count, bound }),
-  limit: (_text, _format, limit, bound, index) => caller('limit', limit, { bound, index }),
+  syntax: (text, format, rule, index, value, valueIndex) =>
+    caller('syntax', rule, { index }, { text, format, value, valueIndex }),
+  length: (format, constraint, count, bound) =>
+    caller('constraint', constraint, { count, bound }, { format }),
+  limit: (text, format, limit, bound, index) =>
+    caller('limit', limit, { bound, index }, { text, format }),
 };
 
 /** The library's refusal, or the reader's caller refusal, in what a read or a write threw. */
@@ -219,6 +248,162 @@ const READS: readonly ReadEntry[] = [
  */
 const GREATEST = 2048;
 
+/**
+ * A character beyond U+FFFF before the range, which no profile reads, and a mark after it, which a
+ * form would compose with the text's last character or count in its run of marks. The range then
+ * starts two string indexes in and one code point in, so that a range's start counted in code
+ * points is an index the reader finds wrong.
+ */
+export const AROUND = { before: '\u{1F600}', after: '\u0301' } as const;
+
+/** Whether `index` of `text`, in the range from `start` to `end`, is a lone surrogate. */
+function loneAt(text: string, start: number, end: number, index: number): boolean {
+  if (index < start || index >= end) return false;
+  const unit = (i: number) => text.charCodeAt(i);
+  const high = (i: number) => unit(i) >= 0xd800 && unit(i) <= 0xdbff;
+  const low = (i: number) => unit(i) >= 0xdc00 && unit(i) <= 0xdfff;
+  return high(index)
+    ? !(index + 1 < end && low(index + 1))
+    : low(index) && !(index > start && high(index - 1));
+}
+
+const show = (text: string | undefined): string =>
+  text === undefined ? 'none' : JSON.stringify(text);
+
+/**
+ * What is wrong with what a caller's refusal was handed, where `format` threw it of `range` of
+ * `text`, or of all of `text` written, of no range: the very text and its range, of a write
+ * the text and of a write's length none; the format that refused; and of a syntax, the form's
+ * value exactly where the form changed the range and the refusal is at no lone surrogate, and the
+ * index into it where the profile refuses it (`IdentifierReadRefusal.syntax`). That the index into
+ * the text comes back from it is the library's own test's (`written-index.test.ts`): the reader
+ * holds the index into the text to the case's.
+ */
+function handedFaults(
+  thrown: CallerRefusal,
+  format: IdentifierFormat,
+  text: string,
+  range: { readonly from: number; readonly to: number } | undefined,
+): readonly string[] {
+  const out: string[] = [];
+  const { refusal, handed } = thrown;
+  const lengthWritten = range === undefined && refusal.kind === 'constraint';
+  if (handed.text !== (lengthWritten ? undefined : text)) {
+    out.push(
+      `a caller's refusal was handed the text ${show(handed.text)}, not ${
+        lengthWritten ? 'none' : show(text)
+      }`,
+    );
+  }
+  if (handed.from !== range?.from || handed.to !== range?.to) {
+    const of = (from?: number, to?: number) =>
+      from === undefined && to === undefined ? 'no range' : `[${String(from)}, ${String(to)})`;
+    out.push(
+      `a caller's refusal was handed ${of(handed.from, handed.to)}, not ${of(range?.from, range?.to)}`,
+    );
+  }
+  if (handed.format !== format) {
+    out.push("a caller's refusal was handed another format than the one that refused");
+  }
+  if (refusal.kind !== 'syntax') return out;
+  const start = range?.from ?? 0;
+  const end = range?.to ?? text.length;
+  const given = text.slice(start, end);
+  const profile = format.options.profile;
+  const form = profile.normalization;
+  const formed = normalize(form, given);
+  const index = refusal.index ?? -1;
+  const lone = loneAt(text, start, end, index);
+  const { value, valueIndex } = handed;
+  if ((value !== undefined) !== !(formed === given || lone)) {
+    out.push(
+      `a caller's syntax was handed the value ${show(value)} where the form ${
+        formed === given ? 'left' : 'changed'
+      } the text${lone ? ', at a lone surrogate' : ''}`,
+    );
+  }
+  if (value === undefined) {
+    if (valueIndex !== undefined) {
+      out.push(`a caller's syntax was handed the index ${String(valueIndex)} into no value`);
+    }
+    return out;
+  }
+  if (value !== formed) {
+    out.push(`a caller's syntax was handed the value ${show(value)}, not the form's`);
+  }
+  const expected =
+    refusal.name === 'EMPTY' ? 0 : (identifierViolation(profile, value)?.index ?? -2);
+  if (valueIndex !== expected) {
+    out.push(
+      `a caller's syntax was handed the index ${String(valueIndex)} into the value, not ${String(expected)}`,
+    );
+  }
+  return out;
+}
+
+/**
+ * What a case asks of the caller's refusals beside the reader's figures: each raising read of the
+ * case's input, whole and as a range among {@link AROUND}, and its write, through a format of the
+ * case's options with `read` and `write` for its refusals, each caller's refusal held to what it
+ * was handed ({@link handedFaults}). The reader judges what each answered.
+ */
+export function handedBy(
+  read: IdentifierReadRefusal,
+  write: IdentifierWriteRefusal,
+): (c: HubCase) => readonly string[] {
+  return (c) => {
+    const input = c.input;
+    if (input === undefined) return [];
+    let format: IdentifierFormat;
+    try {
+      format = identifierFormat({
+        ...optionsOf(c.options),
+        readRefusal: read,
+        writeRefusal: write,
+      });
+    } catch {
+      // The reader judges the making of the format.
+      return [];
+    }
+    const among = `${AROUND.before}${input}${AROUND.after}`;
+    const range = { from: AROUND.before.length, to: AROUND.before.length + input.length };
+    const asks: readonly [string, () => unknown, string, typeof range | undefined][] = [
+      ['read(string)', () => format.read(input), input, { from: 0, to: input.length }],
+      ['read(a range of a string)', () => format.read(among, range.from, range.to), among, range],
+      ['readString(string)', () => format.readString(input), input, { from: 0, to: input.length }],
+      [
+        'readString(a range of a string)',
+        () => format.readString(among, range.from, range.to),
+        among,
+        range,
+      ],
+      [
+        'readValue(string)',
+        () => format.readValue(input, VALUE),
+        input,
+        { from: 0, to: input.length },
+      ],
+      [
+        'readValue(a range of a string)',
+        () => format.readValue(among, VALUE, range.from, range.to),
+        among,
+        range,
+      ],
+      ['write', () => format.write(input), input, undefined],
+    ];
+    const out: string[] = [];
+    for (const [name, ask, text, of] of asks) {
+      try {
+        ask();
+      } catch (thrown) {
+        if (!(thrown instanceof CallerRefusal)) continue;
+        for (const wrong of handedFaults(thrown, format, text, of)) out.push(`${name}: ${wrong}`);
+      }
+    }
+    return out;
+  };
+}
+
 export const IDENTIFIER: FormatAdapter = {
   listing: LISTING,
   factory: identifierFormat.name,
@@ -243,14 +428,13 @@ export const IDENTIFIER: FormatAdapter = {
   // The value is read again with the case's options but the lengths, and the greatest
   // `max_length`, since left out it would be 256 (A value written again).
   readAgain: (options) => ({ ...options, max_length: GREATEST }),
-  // A character beyond U+FFFF before the range, which no profile reads, and a mark after it, which
-  // a form would compose with the text's last character or count in its run of marks.
-  around: { before: '\u{1F600}', after: '\u0301' },
+  around: AROUND,
   // The format reads a string alone (The capabilities).
   readsOctets: false,
   // Every format the reader makes is of a profile made from the case's options, a case of
   // options refused among them, so every case's shape asks the profile's maker.
   moreRequired: () => [identifierProfile.name],
+  more: handedBy(CALLER_READ, CALLER_WRITE),
 };
 
 /** The hub's own capability: a case whose answer turns on a joiner that a host of 15.1 admits. */
@@ -281,11 +465,12 @@ export const HAS_JOINERS = isXidContinue(0x200c);
 
 /**
  * How many times over the suite at the pin the reader asks each entry point, as the tally names
- * it, on a host that has the joiners. It changes with the pin.
+ * it, on a host that has the joiners. It changes with the pin. The profile's maker is asked as
+ * well by {@link handedBy}, once a case it makes a format of.
  */
 const ASKED: Readonly<Record<string, number>> = {
   identifierFormat: 216,
-  identifierProfile: 10874,
+  identifierProfile: 12948,
   'isValid(a range of a string)': 4529,
   'isValid(string)': 4529,
   isWritable: 4529,
@@ -317,7 +502,7 @@ export const COUNTS: Counts = { run: 2182, skipped: { octets: 296 }, asked: ASKE
 /** How many times the reader asks each entry point on a host of Unicode 15.0. */
 const ASKED_ON_15_0: Readonly<Record<string, number>> = {
   identifierFormat: 216,
-  identifierProfile: 10338,
+  identifierProfile: 12301,
   'isValid(a range of a string)': 4222,
   'isValid(string)': 4222,
   isWritable: 4222,
