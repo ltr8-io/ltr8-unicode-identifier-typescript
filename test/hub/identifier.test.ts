@@ -1,7 +1,5 @@
 import { describe, expect, it } from 'vitest';
 
-import * as PACKAGE from '../../src/index.js';
-
 import {
   IdentifierConstraintError,
   identifierFormat,
@@ -52,7 +50,11 @@ describeHubSuite({ ...identifierAdapter(), counts: { ...COUNTS, run: COUNTS.run 
 // What a host of Unicode 15.0 declares, run on this one: its figures are the suite's less the
 // cases of joiners.
 describeHubSuite(identifierAdapter(LACKS_ON_15_0, COUNTS_ON_15_0));
-describeReaderProofs(identifierAdapter());
+// The capabilities this port declares: `octets`, and `joiners` too on a host of Unicode 15.0.
+const DECLARED: readonly string[] =
+  process.versions.unicode === '15.0' ? ['joiners', 'octets'] : ['octets'];
+
+describeReaderProofs(identifierAdapter(), DECLARED);
 
 const SUITE = hubCases(HUB_NAME);
 const OPENED = 'directory' in SUITE ? openHub(identifierAdapter(), SUITE.directory) : undefined;
@@ -178,7 +180,7 @@ describe.skipIf(HUB === undefined)(
       expect(planted(limit, 'read', refusing(asLimit(30, 1)))).not.toEqual([]);
     });
 
-    it('fails a refusal for a length of another count or bound, and a caller refusal of another', () => {
+    it('fails a length refused with another count or bound, or by another caller refusal', () => {
       const c = first((o) => o.input !== undefined && ofLength(o));
       const count = c.refused?.count ?? 0;
       const set = c.options?.max_length;
@@ -377,9 +379,9 @@ describe.skipIf(HUB === undefined)('a ranged read, planted to read past its rang
 
 describe.skipIf(HUB === undefined)('a refusal for a constraint', () => {
   // The contract: "The port refuses with its constraint refusal, naming that option or rule, and
-  // no index." The shared reader compares no index of a constraint's refusal, so this port's own
-  // test holds it, of every case refused for a constraint, read and written, by the library's
-  // refusal and the caller's.
+  // no index." The reader holds it of a read; a write's index it compares of no refusal, so this
+  // port's own test holds it too, of every case refused for a constraint, read and written, by the
+  // library's refusal and the caller's.
   it('names no index, of a read and of a write', () => {
     const refused = ASKED_CASES.filter((c) => c.refused?.constraint !== undefined);
     expect(refused.length).toBe(68);
@@ -403,7 +405,7 @@ describe.skipIf(HUB === undefined)('a refusal for a constraint', () => {
     }
   });
 
-  it('with an index planted, is caught by this test and not by the reader', () => {
+  it('with an index planted, fails the reader', () => {
     const c = first((o) => o.input !== undefined && ofLength(o));
     const count = c.refused?.count ?? 0;
     const set = c.options?.max_length;
@@ -414,89 +416,9 @@ describe.skipIf(HUB === undefined)('a refusal for a constraint', () => {
         { index: 0 },
       );
     expect(IDENTIFIER.refusal(placed())).toHaveProperty('index', 0);
-    expect(planted(c, 'read', refusing(placed))).toEqual([]);
-  });
-});
-
-/** The package's exports the adapter asks, each with how. */
-const ASKED_EXPORTS: Readonly<Record<string, string>> = {
-  identifierFormat: 'the factory, which the reader asks and tallies',
-  identifierProfile: "the profile of a case's options, through the adapter's recorder, tallied",
-  STANDARD_IDENTIFIER_FORMAT: 'the standard format, asked of a case of no options',
-  IdentifierSyntaxError: 'the syntax refusal, told apart by refusalOf',
-  IdentifierConstraintError: 'the constraint refusal, told apart by refusalOf',
-  IdentifierLimitError: 'the limit refusal, told apart by refusalOf',
-  isXidContinue: 'whether the host has the joiners, held to process.versions.unicode below',
-};
-
-/**
- * The package's other exports, set aside by name: none is a question of the case format, which
- * states the reads and the write of a text alone (the README of the cases, What is left out). Each
- * names the test of this port's own that asks it.
- */
-const SET_ASIDE: Readonly<Record<string, string>> = {
-  IDENTIFIER_READ_REFUSAL: "the format's default read refusal: format.test.ts",
-  IDENTIFIER_WRITE_REFUSAL: "the format's default write refusal: format.test.ts",
-  identifierProfileOf: 'a profile built unchecked: format.test.ts',
-  RESTRICTION_LEVELS:
-    'a constant of UTS #39 levels: invalid-input.test.ts, restriction-level.test.ts',
-  restrictsCharacters: 'UTS #39 levels: invalid-input.test.ts, restriction-level.test.ts',
-  restrictsScripts: 'UTS #39 levels: invalid-input.test.ts, restriction-level.test.ts',
-  UNICODE_VERSIONS: 'a constant of the versions carried: confusable-scope.test.ts, version.test.ts',
-  unicodeOf: 'a version named: confusable-scope.test.ts, version.test.ts',
-  unicodeLatest: 'the newest version carried: invalid-input.test.ts, version.test.ts',
-  unicodeRuntime: "the host's version: restriction-level.test.ts, version.test.ts",
-  unicodeVersionOf: "a character's version: invalid-input.test.ts",
-  detectUnicodeVersion: "the host's version: version.test.ts",
-  hostUnicodeVersion: "the host's version: identifier-profile.test.ts",
-  describeHostUnicode: "the host's version in words, for a message: surface.test.ts names it",
-  hostJudgement: "the host's words in a refusal's message: surface.test.ts names it",
-  ZWJ: 'a constant, U+200D: identifier-profile.test.ts, joining-controls.test.ts',
-  ZWNJ: 'a constant, U+200C: confusable-scope.test.ts, joining-controls.test.ts',
-  joinerPermitted: "UTS #39's contexts of a joiner: joining-controls.test.ts",
-  joiningType: "a character's joining type: joining-tables.test.ts, ucd-tables.test.ts",
-  isVirama: 'a virama: joining-tables.test.ts',
-  asciiCasefold: 'a form: normalization.test.ts',
-  normalize: 'a form by name: format.test.ts, normalization.test.ts',
-  isNormalized: 'whether a text is in a form: identifier-format.test.ts, normalization.test.ts',
-  nfc: 'a form: identifier-format.test.ts, normalization-forms.test.ts',
-  isNfc: 'whether a text is in NFC: identifier-properties.test.ts',
-  nfd: 'a form: normalization-forms.test.ts',
-  nfkc: 'a form: normalization-forms.test.ts',
-  nfkd: 'a form: normalization-forms.test.ts',
-  nfkcCasefold: 'a form: normalization-forms.test.ts',
-  identifierEnd: 'the end of an identifier in a text: identifier-profile.test.ts',
-  identifierViolation: "a profile's first violation: identifier-format.test.ts",
-  isIdentifierParserError: "a guard of the library's refusals: parser-error.test.ts",
-  profileAdds: "a profile's additions: identifier-profile.test.ts",
-  profileAdmits: "a profile's admission of a character: identifier-profile.test.ts",
-  profileContinue: "a profile's Continue: identifier-profile.test.ts",
-  profileIncoherence: "a profile's incoherence: identifier-profile.test.ts",
-  profileMedial: "a profile's medial characters: identifier-profile.test.ts",
-  profileStart: "a profile's Start: identifier-profile.test.ts",
-  isIdStart: 'a property: identifier-profile.test.ts, invalid-input.test.ts',
-  isIdContinue: 'a property: identifier-profile.test.ts, identifier-properties.test.ts',
-  isXidStart: 'a property: identifier-profile.test.ts, identifier-properties.test.ts',
-  isDefaultIgnorable: 'a property: invalid-input.test.ts, ucd-tables.test.ts',
-  isPatternWhitespace: 'a property: invalid-input.test.ts, ucd-tables.test.ts',
-  isWhitespace: 'a property: invalid-input.test.ts, ucd-tables.test.ts',
-  scriptNamed: 'a script by name: script.test.ts',
-  scriptOf: "a character's script: script.test.ts",
-};
-
-describe("the package's exports", () => {
-  it('are those the adapter asks and those set aside, both ways and once each', () => {
-    const exported = Object.keys(PACKAGE).sort();
-    const named = [...Object.keys(ASKED_EXPORTS), ...Object.keys(SET_ASIDE)].sort();
-    expect(named).toEqual(exported);
-    expect(new Set(named).size).toBe(named.length);
-  });
-
-  it('that the adapter calls are each tallied over the suite, to an exact figure', () => {
-    for (const name of ['identifierFormat', 'identifierProfile']) {
-      expect(COUNTS.asked[name], name).toBeGreaterThan(0);
-      expect(COUNTS_ON_15_0.asked[name], name).toBeGreaterThan(0);
-    }
+    expect(said(planted(c, 'read', refusing(placed)))).toContain(
+      ': an index, where the refusal names no position',
+    );
   });
 });
 

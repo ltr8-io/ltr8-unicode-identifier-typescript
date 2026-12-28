@@ -1,3 +1,4 @@
+import * as PACKAGE from '../../src/index.js';
 import {
   IdentifierConstraintError,
   type IdentifierBase,
@@ -22,12 +23,14 @@ import {
   type HubCase,
   type Json,
   type Listing,
-  noteAsked,
   type Options,
   type OwnCapabilities,
+  type PackageExports,
   type PortRefusal,
   type ReadEntry,
+  recorded,
   type RefusalKind,
+  refusalFigures,
 } from './suite.js';
 
 /**
@@ -106,31 +109,22 @@ export const CALLER_WRITE: IdentifierWriteRefusal = {
   limit: (_text, _format, limit, bound, index) => caller('limit', limit, { bound, index }),
 };
 
-/**
- * The index, the count and the bound a refusal holds, each wherever the error holds it, so that one
- * where none is due reaches the reader and fails.
- */
-function figuresOf(thrown: object): Pick<PortRefusal, 'index' | 'count' | 'bound'> {
-  const out: { index?: number; count?: number; bound?: number | bigint } = {};
-  for (const key of ['index', 'count', 'bound'] as const) {
-    const held: unknown = Reflect.get(thrown, key);
-    if (typeof held === 'number' || typeof held === 'bigint') out[key] = held as number;
-    else if (held !== undefined) throw new TypeError(`the refusal's ${key} is no number`);
-  }
-  return out;
-}
-
 /** The library's refusal, or the reader's caller refusal, in what a read or a write threw. */
 export function refusalOf(thrown: unknown): PortRefusal | undefined {
   if (thrown instanceof CallerRefusal) return thrown.refusal;
   if (thrown instanceof IdentifierSyntaxError) {
-    return { kind: 'syntax', name: thrown.rule, ...figuresOf(thrown), caller: false };
+    return { kind: 'syntax', name: thrown.rule, ...refusalFigures(thrown), caller: false };
   }
   if (thrown instanceof IdentifierLimitError) {
-    return { kind: 'limit', name: thrown.limit, ...figuresOf(thrown), caller: false };
+    return { kind: 'limit', name: thrown.limit, ...refusalFigures(thrown), caller: false };
   }
   if (thrown instanceof IdentifierConstraintError) {
-    return { kind: 'constraint', name: thrown.constraint, ...figuresOf(thrown), caller: false };
+    return {
+      kind: 'constraint',
+      name: thrown.constraint,
+      ...refusalFigures(thrown),
+      caller: false,
+    };
   }
   return undefined;
 }
@@ -144,27 +138,6 @@ const PROFILE_OPTIONS: Readonly<Record<string, keyof IdentifierProfileDeclaratio
   exclude: 'exclude',
   normalization: 'normalization',
 };
-
-/** The names of the package's functions called since the last format made, not yet noted. */
-const CALLED: string[] = [];
-
-/**
- * A function of the package, called through a recorder: the call is held by the function's own
- * name, and then made, so that no hand-made stand-in is counted. The names are noted in the
- * reader's tally when the format they went into is made ({@link noteCalled}): a case of options
- * refused asks the factory alone, and a profile of a format not made is no question of its shape.
- */
-function recorded<A extends unknown[], R>(called: (...args: A) => R): (...args: A) => R {
-  return (...args) => {
-    CALLED.push(called.name);
-    return called(...args);
-  };
-}
-
-/** Notes in the tally each call held since the last format made, once that format is made. */
-function noteCalled(): void {
-  for (const name of CALLED.splice(0)) noteAsked(name);
-}
 
 const BASES: readonly IdentifierBase[] = ['XID', 'ID', 'ASCII', 'NONE'];
 const FORMS: readonly Normalization[] = [
@@ -211,7 +184,7 @@ export function optionsOf(options: Options = {}): IdentifierFormatOptions {
     }
   }
   return {
-    profile: recorded(identifierProfile)(declaration as Partial<IdentifierProfileDeclaration>),
+    profile: recorded(identifierProfile, declaration as Partial<IdentifierProfileDeclaration>),
     ...lengths,
   };
 }
@@ -241,21 +214,19 @@ const READS: readonly ReadEntry[] = [
   { name: 'tryReadString', kind: 'quiet', expected: asGiven },
 ];
 
-/** The greatest `max_length` (The options), with which a value refused for a length is read again. */
+/**
+ * The greatest `max_length` (The options), with which a value refused for a length is read again.
+ */
 const GREATEST = 2048;
 
 export const IDENTIFIER: FormatAdapter = {
   listing: LISTING,
   factory: identifierFormat.name,
-  make: (options, asCaller) => {
-    CALLED.length = 0;
-    const made = identifierFormat({
+  make: (options, asCaller) =>
+    identifierFormat({
       ...optionsOf(options),
       ...(asCaller ? { readRefusal: CALLER_READ, writeRefusal: CALLER_WRITE } : {}),
-    });
-    noteCalled();
-    return made;
-  },
+    }),
   standard: { name: 'STANDARD_IDENTIFIER_FORMAT', format: STANDARD_IDENTIFIER_FORMAT },
   // An incoherent profile, and a length out of its range, are each a `RangeError`, of which a
   // refusal of a text is none.
@@ -277,8 +248,8 @@ export const IDENTIFIER: FormatAdapter = {
   around: { before: '\u{1F600}', after: '\u0301' },
   // The format reads a string alone (The capabilities).
   readsOctets: false,
-  // Every format the reader makes is of a profile made from the case's options, so every case's
-  // shape asks the profile's maker.
+  // Every format the reader makes is of a profile made from the case's options, a case of
+  // options refused among them, so every case's shape asks the profile's maker.
   moreRequired: () => [identifierProfile.name],
 };
 
@@ -314,7 +285,7 @@ export const HAS_JOINERS = isXidContinue(0x200c);
  */
 const ASKED: Readonly<Record<string, number>> = {
   identifierFormat: 216,
-  identifierProfile: 10658,
+  identifierProfile: 10874,
   'isValid(a range of a string)': 4529,
   'isValid(string)': 4529,
   isWritable: 4529,
@@ -346,7 +317,7 @@ export const COUNTS: Counts = { run: 2182, skipped: { octets: 296 }, asked: ASKE
 /** How many times the reader asks each entry point on a host of Unicode 15.0. */
 const ASKED_ON_15_0: Readonly<Record<string, number>> = {
   identifierFormat: 216,
-  identifierProfile: 10122,
+  identifierProfile: 10338,
   'isValid(a range of a string)': 4222,
   'isValid(string)': 4222,
   isWritable: 4222,
@@ -385,6 +356,66 @@ const LIMIT_BOUNDS: Readonly<Record<string, readonly number[]>> = {
   MARKS_IN_A_ROW: [30],
 };
 
+/** Why a refusal class is set aside. */
+const REFUSAL_CLASS = "a refusal's class, which refusalOf tells the library's refusals by";
+
+const SET_ASIDE: Readonly<Record<string, string>> = {
+  IdentifierSyntaxError: REFUSAL_CLASS,
+  IdentifierConstraintError: REFUSAL_CLASS,
+  IdentifierLimitError: REFUSAL_CLASS,
+  isXidContinue: 'asked once, of the host, to declare joiners: identifier-properties.test.ts',
+  IDENTIFIER_READ_REFUSAL: "the format's default read refusal: format.test.ts",
+  IDENTIFIER_WRITE_REFUSAL: "the format's default write refusal: format.test.ts",
+  identifierProfileOf: 'a profile built unchecked: format.test.ts',
+  RESTRICTION_LEVELS:
+    'a constant of UTS #39 levels: invalid-input.test.ts, restriction-level.test.ts',
+  restrictsCharacters: 'UTS #39 levels: invalid-input.test.ts, restriction-level.test.ts',
+  restrictsScripts: 'UTS #39 levels: invalid-input.test.ts, restriction-level.test.ts',
+  UNICODE_VERSIONS: 'a constant of the versions carried: confusable-scope.test.ts, version.test.ts',
+  unicodeOf: 'a version named: confusable-scope.test.ts, version.test.ts',
+  unicodeLatest: 'the newest version carried: invalid-input.test.ts, version.test.ts',
+  unicodeRuntime: "the host's version: restriction-level.test.ts, version.test.ts",
+  unicodeVersionOf: "a character's version: invalid-input.test.ts",
+  detectUnicodeVersion: "the host's version: version.test.ts",
+  hostUnicodeVersion: "the host's version: identifier-profile.test.ts",
+  describeHostUnicode: "the host's version in words, for a message: version.test.ts",
+  hostJudgement: "the host's words in a refusal's message: version.test.ts",
+  ZWJ: 'a constant, U+200D: identifier-profile.test.ts, joining-controls.test.ts',
+  ZWNJ: 'a constant, U+200C: confusable-scope.test.ts, joining-controls.test.ts',
+  joinerPermitted: "UTS #39's contexts of a joiner: joining-controls.test.ts",
+  joiningType: "a character's joining type: joining-tables.test.ts, ucd-tables.test.ts",
+  isVirama: 'a virama: joining-tables.test.ts',
+  asciiCasefold: 'a form: normalization.test.ts',
+  normalize: 'a form by name: format.test.ts, normalization.test.ts',
+  isNormalized: 'whether a text is in a form: identifier-format.test.ts, normalization.test.ts',
+  nfc: 'a form: identifier-format.test.ts, normalization-forms.test.ts',
+  isNfc: 'whether a text is in NFC: identifier-properties.test.ts',
+  nfd: 'a form: normalization-forms.test.ts',
+  nfkc: 'a form: normalization-forms.test.ts',
+  nfkd: 'a form: normalization-forms.test.ts',
+  nfkcCasefold: 'a form: normalization-forms.test.ts',
+  identifierEnd: 'the end of an identifier in a text: identifier-profile.test.ts',
+  identifierViolation: "a profile's first violation: identifier-format.test.ts",
+  isIdentifierParserError: "a guard of the library's refusals: parser-error.test.ts",
+  profileAdds: "a profile's additions: identifier-profile.test.ts",
+  profileAdmits: "a profile's admission of a character: identifier-profile.test.ts",
+  profileContinue: "a profile's Continue: identifier-profile.test.ts",
+  profileIncoherence: "a profile's incoherence: identifier-profile.test.ts",
+  profileMedial: "a profile's medial characters: identifier-profile.test.ts",
+  profileStart: "a profile's Start: identifier-profile.test.ts",
+  isIdStart: 'a property: identifier-profile.test.ts, invalid-input.test.ts',
+  isIdContinue: 'a property: identifier-profile.test.ts, identifier-properties.test.ts',
+  isXidStart: 'a property: identifier-profile.test.ts, identifier-properties.test.ts',
+  isDefaultIgnorable: 'a property: invalid-input.test.ts, ucd-tables.test.ts',
+  isPatternWhitespace: 'a property: invalid-input.test.ts, ucd-tables.test.ts',
+  isWhitespace: 'a property: invalid-input.test.ts, ucd-tables.test.ts',
+  scriptNamed: 'a script by name: script.test.ts',
+  scriptOf: "a character's script: script.test.ts",
+};
+
+/** The package's index, and what of it the reader does not ask. */
+export const EXPORTS: PackageExports = { index: PACKAGE, setAside: SET_ASIDE };
+
 /** The adapter of ltr8-unicode-identifier, of what this host lacks and of the figures stated. */
 export function identifierAdapter(
   declared: Declarations = HAS_JOINERS ? LACKS : LACKS_ON_15_0,
@@ -392,6 +423,7 @@ export function identifierAdapter(
 ): Adapter {
   return {
     hub: HUB,
+    exports: EXPORTS,
     formats: { identifier: IDENTIFIER },
     declared,
     own: OWN,
