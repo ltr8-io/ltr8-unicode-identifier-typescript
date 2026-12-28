@@ -454,7 +454,7 @@ function handedOn(c: HubCase): CallerRefusal | undefined {
   return undefined;
 }
 
-/** What the reader finds in `c` where its caller's refusals are handed as `read` and `write` hand. */
+/** What the reader finds in `c` where its caller's refusals are handed as `read` and `write`. */
 function handedAs(
   c: HubCase,
   read: IdentifierReadRefusal,

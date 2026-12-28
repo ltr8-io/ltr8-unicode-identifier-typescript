@@ -232,16 +232,8 @@ export function optionsOf(
       throw new TypeError(`the option ${name} is none of the format's`);
     }
   }
-  // The profile is made as the format reads it, so that the format's factory is called of every
-  // case's options and an incoherent profile is refused inside it, as the reader asks (it holds
-  // a format made of a case's options to be made by the factory, a format of options refused
-  // among them).
-  const profile = () =>
-    recorded(identifierProfile, declaration as Partial<IdentifierProfileDeclaration>);
   return {
-    get profile() {
-      return profile();
-    },
+    profile: recorded(identifierProfile, declaration as Partial<IdentifierProfileDeclaration>),
     ...lengths,
     ...refusals,
   };
@@ -435,6 +427,8 @@ export const IDENTIFIER: FormatAdapter = {
   // An incoherent profile, and a length out of its range, are each a `RangeError` itself; a
   // refusal of a text is a subclass of it.
   optionsRefusal: RangeError,
+  // An incoherent profile is refused by the profile's maker, before the format's factory runs.
+  optionsRefusedBy: identifierProfile.name,
   reads: READS,
   // The value written is the text as given, which `readString` answers: an accepted case's write
   // appends its `input`, and not its `accepted` (A write).
@@ -450,8 +444,12 @@ export const IDENTIFIER: FormatAdapter = {
   // The format reads a string alone (The capabilities).
   readsOctets: false,
   // Every format the reader makes is of a profile made from the case's options, a case of
-  // options refused among them, so every case's shape asks the profile's maker.
-  moreRequired: () => [identifierProfile.name],
+  // options refused among them, so every case's shape asks the profile's maker. `handedBy` makes
+  // a format of the factory of each case of a text, and no case of options refused holds one.
+  moreRequired: (c) => [
+    identifierProfile.name,
+    ...(c.input === undefined ? [] : [identifierFormat.name]),
+  ],
   more: handedBy(CALLER_READ, CALLER_WRITE),
 };
 
@@ -483,11 +481,11 @@ export const HAS_JOINERS = isXidContinue(0x200c);
 
 /**
  * How many times over the suite at the pin the reader asks each entry point, as the tally names
- * it, on a host that has the joiners. It changes with the pin. The profile's maker is asked as
- * well by {@link handedBy}, once a case it makes a format of.
+ * it, on a host that has the joiners. It changes with the pin. The format's factory and the
+ * profile's maker are asked as well by {@link handedBy}, once a case it makes a format of.
  */
 const ASKED: Readonly<Record<string, number>> = {
-  identifierFormat: 216,
+  identifierFormat: 2074,
   identifierProfile: 12948,
   'isValid(a range of a string)': 4529,
   'isValid(string)': 4529,
@@ -519,7 +517,7 @@ export const COUNTS: Counts = { run: 2182, skipped: { octets: 296 }, asked: ASKE
 
 /** How many times the reader asks each entry point on a host of Unicode 15.0. */
 const ASKED_ON_15_0: Readonly<Record<string, number>> = {
-  identifierFormat: 216,
+  identifierFormat: 1963,
   identifierProfile: 12301,
   'isValid(a range of a string)': 4222,
   'isValid(string)': 4222,
