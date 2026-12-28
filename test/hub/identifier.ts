@@ -80,21 +80,20 @@ export const LISTING: Listing = {
   constraints: ['min_length', 'max_length'],
   valueLengths: ['min_length', 'max_length'],
   writes: false,
+  // No case holds a value: the value is the text read (The format).
+  writesValue: false,
   // The value is a text: a write is given a text, and an accepted case's write appends its input
   // (A write).
   writesByText: true,
 };
 
 /**
- * What a caller's refusal was handed beside the figures it answers: the text, of each but a
- * write's length, which is handed none; the range of a read; the format that refused; and of a
- * syntax, the value and the index into it.
+ * What a caller's refusal was handed that the reader does not hold (`PortRefusal.handed` holds the
+ * text, the range and the format of a read, and the format of a write): the text of a write, of
+ * each but its length, which is handed none; and of a syntax, the value and the index into it.
  */
-export interface Handed {
+export interface Kept {
   readonly text?: string;
-  readonly from?: number;
-  readonly to?: number;
-  readonly format: IdentifierFormat;
   readonly value?: string | undefined;
   readonly valueIndex?: number | undefined;
 }
@@ -103,56 +102,74 @@ export interface Handed {
 export class CallerRefusal extends Error {
   constructor(
     readonly refusal: PortRefusal,
-    readonly handed: Handed,
+    readonly kept: Kept = {},
   ) {
     super('the reader’s caller refusal');
   }
 }
 
-function caller(
+/** What the library handed a caller's refusal of a read: the text, the range and the format. */
+interface ReadHanded {
+  readonly text: string;
+  readonly from: number;
+  readonly to: number;
+  readonly format: IdentifierFormat;
+}
+
+function read(
+  handed: ReadHanded,
   kind: RefusalKind,
   name: string,
   more: Partial<PortRefusal>,
-  handed: Handed,
+  kept: Kept = {},
 ): CallerRefusal {
-  return new CallerRefusal({ kind, name, ...more, caller: true }, handed);
+  return new CallerRefusal({ kind, name, ...more, caller: 'read', handed }, kept);
+}
+
+function write(
+  format: IdentifierFormat,
+  kind: RefusalKind,
+  name: string,
+  more: Partial<PortRefusal>,
+  kept: Kept = {},
+): CallerRefusal {
+  return new CallerRefusal({ kind, name, ...more, caller: 'write', handed: { format } }, kept);
 }
 
 /** The reader's read refusal: each method answers what it is handed, and holds the rest. */
 export const CALLER_READ: IdentifierReadRefusal = {
   syntax: (text, from, to, format, rule, index, value, valueIndex) =>
-    caller('syntax', rule, { index }, { text, from, to, format, value, valueIndex }),
+    read({ text, from, to, format }, 'syntax', rule, { index }, { value, valueIndex }),
   length: (text, from, to, format, constraint, count, bound) =>
-    caller('constraint', constraint, { count, bound }, { text, from, to, format }),
+    read({ text, from, to, format }, 'constraint', constraint, { count, bound }),
   limit: (text, from, to, format, limit, bound, index) =>
-    caller('limit', limit, { bound, index }, { text, from, to, format }),
+    read({ text, from, to, format }, 'limit', limit, { bound, index }),
 };
 
 /** The reader's write refusal: each method answers what it is handed, and holds the rest. */
 export const CALLER_WRITE: IdentifierWriteRefusal = {
   syntax: (text, format, rule, index, value, valueIndex) =>
-    caller('syntax', rule, { index }, { text, format, value, valueIndex }),
+    write(format, 'syntax', rule, { index }, { text, value, valueIndex }),
   length: (format, constraint, count, bound) =>
-    caller('constraint', constraint, { count, bound }, { format }),
+    write(format, 'constraint', constraint, { count, bound }),
   limit: (text, format, limit, bound, index) =>
-    caller('limit', limit, { bound, index }, { text, format }),
+    write(format, 'limit', limit, { bound, index }, { text }),
 };
 
 /** The library's refusal, or the reader's caller refusal, in what a read or a write threw. */
 export function refusalOf(thrown: unknown): PortRefusal | undefined {
   if (thrown instanceof CallerRefusal) return thrown.refusal;
   if (thrown instanceof IdentifierSyntaxError) {
-    return { kind: 'syntax', name: thrown.rule, ...refusalFigures(thrown), caller: false };
+    return { kind: 'syntax', name: thrown.rule, ...refusalFigures(thrown) };
   }
   if (thrown instanceof IdentifierLimitError) {
-    return { kind: 'limit', name: thrown.limit, ...refusalFigures(thrown), caller: false };
+    return { kind: 'limit', name: thrown.limit, ...refusalFigures(thrown) };
   }
   if (thrown instanceof IdentifierConstraintError) {
     return {
       kind: 'constraint',
       name: thrown.constraint,
       ...refusalFigures(thrown),
-      caller: false,
     };
   }
   return undefined;
@@ -191,7 +208,10 @@ const NAMES: Readonly<Record<string, readonly string[]>> = {
  * `RangeError` it refuses an incoherent profile with, so a name is held to the library's first: one
  * that is none is a fault of the case, and a `TypeError`, which is no refusal of the options.
  */
-export function optionsOf(options: Options = {}): IdentifierFormatOptions {
+export function optionsOf(
+  options: Options = {},
+  refusals: Pick<IdentifierFormatOptions, 'readRefusal' | 'writeRefusal'> = {},
+): IdentifierFormatOptions {
   const declaration: Partial<Record<keyof IdentifierProfileDeclaration, string>> = {};
   const lengths: { minLength?: number; maxLength?: number } = {};
   for (const [name, value] of Object.entries(options)) {
@@ -212,9 +232,18 @@ export function optionsOf(options: Options = {}): IdentifierFormatOptions {
       throw new TypeError(`the option ${name} is none of the format's`);
     }
   }
+  // The profile is made as the format reads it, so that the format's factory is called of every
+  // case's options and an incoherent profile is refused inside it, as the reader asks (it holds
+  // a format made of a case's options to be made by the factory, a format of options refused
+  // among them).
+  const profile = () =>
+    recorded(identifierProfile, declaration as Partial<IdentifierProfileDeclaration>);
   return {
-    profile: recorded(identifierProfile, declaration as Partial<IdentifierProfileDeclaration>),
+    get profile() {
+      return profile();
+    },
     ...lengths,
+    ...refusals,
   };
 }
 
@@ -271,13 +300,14 @@ const show = (text: string | undefined): string =>
   text === undefined ? 'none' : JSON.stringify(text);
 
 /**
- * What is wrong with what a caller's refusal was handed, where `format` threw it of `range` of
- * `text`, or of all of `text` written, of no range: the very text and its range, of a write
- * the text and of a write's length none; the format that refused; and of a syntax, the form's
- * value exactly where the form changed the range and the refusal is at no lone surrogate, and the
- * index into it where the profile refuses it (`IdentifierReadRefusal.syntax`). That the index into
- * the text comes back from it is the library's own test's (`written-index.test.ts`): the reader
- * holds the index into the text to the case's.
+ * What is wrong with what a caller's refusal was handed beside what the reader holds, where
+ * `format` threw it of `range` of `text`, or of all of `text` written, of no range: of a write the
+ * very text, and of a write's length none; and of a syntax, the form's value exactly where the form
+ * changed the range and the refusal is at no lone surrogate, and the index into it where the
+ * profile refuses it (`IdentifierReadRefusal.syntax`). The reader holds the text, the range and the
+ * format of a read, and the format of a write (`PortRefusal.handed`). That the index into the text
+ * comes back from the index into the value is the library's own test's (`written-index.test.ts`):
+ * the reader holds the index into the text to the case's.
  */
 function handedFaults(
   thrown: CallerRefusal,
@@ -286,24 +316,14 @@ function handedFaults(
   range: { readonly from: number; readonly to: number } | undefined,
 ): readonly string[] {
   const out: string[] = [];
-  const { refusal, handed } = thrown;
-  const lengthWritten = range === undefined && refusal.kind === 'constraint';
-  if (handed.text !== (lengthWritten ? undefined : text)) {
-    out.push(
-      `a caller's refusal was handed the text ${show(handed.text)}, not ${
-        lengthWritten ? 'none' : show(text)
-      }`,
-    );
-  }
-  if (handed.from !== range?.from || handed.to !== range?.to) {
-    const of = (from?: number, to?: number) =>
-      from === undefined && to === undefined ? 'no range' : `[${String(from)}, ${String(to)})`;
-    out.push(
-      `a caller's refusal was handed ${of(handed.from, handed.to)}, not ${of(range?.from, range?.to)}`,
-    );
-  }
-  if (handed.format !== format) {
-    out.push("a caller's refusal was handed another format than the one that refused");
+  const { refusal, kept } = thrown;
+  if (range === undefined) {
+    const due = refusal.kind === 'constraint' ? undefined : text;
+    if (kept.text !== due) {
+      out.push(
+        `a caller's refusal of a write was handed the text ${show(kept.text)}, not ${show(due)}`,
+      );
+    }
   }
   if (refusal.kind !== 'syntax') return out;
   const start = range?.from ?? 0;
@@ -314,7 +334,7 @@ function handedFaults(
   const formed = normalize(form, given);
   const index = refusal.index ?? -1;
   const lone = loneAt(text, start, end, index);
-  const { value, valueIndex } = handed;
+  const { value, valueIndex } = kept;
   if ((value !== undefined) !== !(formed === given || lone)) {
     out.push(
       `a caller's syntax was handed the value ${show(value)} where the form ${
@@ -356,11 +376,10 @@ export function handedBy(
     if (input === undefined) return [];
     let format: IdentifierFormat;
     try {
-      format = identifierFormat({
-        ...optionsOf(c.options),
-        readRefusal: read,
-        writeRefusal: write,
-      });
+      format = recorded(
+        identifierFormat,
+        optionsOf(c.options, { readRefusal: read, writeRefusal: write }),
+      );
     } catch {
       // The reader judges the making of the format.
       return [];
@@ -408,17 +427,14 @@ export const IDENTIFIER: FormatAdapter = {
   listing: LISTING,
   factory: identifierFormat.name,
   make: (options, asCaller) =>
-    identifierFormat({
-      ...optionsOf(options),
-      ...(asCaller ? { readRefusal: CALLER_READ, writeRefusal: CALLER_WRITE } : {}),
-    }),
+    recorded(
+      identifierFormat,
+      optionsOf(options, asCaller ? { readRefusal: CALLER_READ, writeRefusal: CALLER_WRITE } : {}),
+    ),
   standard: { name: 'STANDARD_IDENTIFIER_FORMAT', format: STANDARD_IDENTIFIER_FORMAT },
-  // An incoherent profile, and a length out of its range, are each a `RangeError`, of which a
-  // refusal of a text is none.
-  refusesOptions: (thrown) =>
-    thrown instanceof RangeError &&
-    !(thrown instanceof IdentifierConstraintError) &&
-    !(thrown instanceof IdentifierLimitError),
+  // An incoherent profile, and a length out of its range, are each a `RangeError` itself; a
+  // refusal of a text is a subclass of it.
+  optionsRefusal: RangeError,
   reads: READS,
   // The value written is the text as given, which `readString` answers: an accepted case's write
   // appends its `input`, and not its `accepted` (A write).
@@ -429,6 +445,8 @@ export const IDENTIFIER: FormatAdapter = {
   // `max_length`, since left out it would be 256 (A value written again).
   readAgain: (options) => ({ ...options, max_length: GREATEST }),
   around: AROUND,
+  // The format holds its `max_length` in its `options`, as `maxLength`.
+  heldLength: (format) => (format as IdentifierFormat).options.maxLength,
   // The format reads a string alone (The capabilities).
   readsOctets: false,
   // Every format the reader makes is of a profile made from the case's options, a case of
@@ -598,6 +616,23 @@ const SET_ASIDE: Readonly<Record<string, string>> = {
   scriptOf: "a character's script: script.test.ts",
 };
 
+/** The commit of the hub these figures are of, which `scripts/fetch-references.sh` fetches. */
+export const PIN = '9e30c08eeffe4cefadcd5f778cd83600b3198955';
+
+/**
+ * The own fields of the library's refusals beside `message` and `stack`: the class's name and the
+ * rule, constraint or limit, each a name; the index and the count, figures; and the bound.
+ */
+const REFUSAL_FIELDS = {
+  name: 'name',
+  rule: 'name',
+  constraint: 'name',
+  limit: 'name',
+  index: 'figure',
+  count: 'figure',
+  bound: 'bound',
+} as const;
+
 /** The package's index, and what of it the reader does not ask. */
 export const EXPORTS: PackageExports = { index: PACKAGE, setAside: SET_ASIDE };
 
@@ -614,5 +649,7 @@ export function identifierAdapter(
     own: OWN,
     counts,
     limitBounds: (_format, limit) => LIMIT_BOUNDS[limit] ?? [],
+    pin: PIN,
+    refusalFields: REFUSAL_FIELDS,
   };
 }

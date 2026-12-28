@@ -147,8 +147,10 @@ exact figures, which change with the pin. It finds the hub where `LTR8_HUB_UNICO
 a checkout, or in the directory `LTR8_HUBS` names, or in `.references/hubs/`, or beside this
 repository. **A hub that is not found reads green**: its cases skip unless
 `LTR8_REQUIRE_HUB_VECTORS` is set, as CI and the release set it. The commit is pinned in
-`scripts/fetch-references.sh`, and moving it is a change like any other. Where a case and this
-library differ, the standards say which is right, and the case is never changed here.
+`scripts/fetch-references.sh`, and moving it is a change like any other. The script writes the
+commit it checked out to `PIN` beside the cases; the adapter states the same commit as `pin`, and
+the reader faults a checkout at another, and one with no `PIN` where the hub is required. Where a
+case and this library differ, the standards say which is right, and the case is never changed here.
 
 The hub's suite has two parts, and the reader reads one. `conformance/cases/` is of the case format,
 and the shared reader asks it. `ucd/`, the Unicode data files of each version, is the hub's own:

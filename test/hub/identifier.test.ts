@@ -2,18 +2,13 @@ import { describe, expect, it } from 'vitest';
 
 import {
   IdentifierConstraintError,
-  type IdentifierFormat,
   identifierFormat,
-  identifierProfile,
-  type IdentifierLimit,
   IdentifierLimitError,
   type IdentifierReadRefusal,
   IdentifierSyntaxError,
   type IdentifierWriteRefusal,
-  STANDARD_IDENTIFIER_FORMAT,
 } from '../../src/index.js';
 import {
-  AROUND,
   CALLER_READ,
   CALLER_WRITE,
   CallerRefusal,
@@ -203,20 +198,24 @@ describe.skipIf(HUB === undefined)(
       expect(said(planted(c, 'read', refusing(error(bound + 1, count))))).toContain(
         `: the bound ${String(bound + 1)}, expected`,
       );
-      const other = (original: Member, caller: boolean): Member =>
-        caller
-          ? refusing(
-              () =>
-                new CallerRefusal(
-                  { kind: 'constraint', name: 'MAX_LENGTH', count: count + 1, caller: true },
-                  { format: STANDARD_IDENTIFIER_FORMAT },
-                ),
-            )(original)
-          : original;
-      expect(said(planted(c, 'read', other))).toContain(
+      const other =
+        (side: 'read' | 'write') =>
+        (original: Member, caller: boolean): Member =>
+          caller
+            ? refusing(
+                () =>
+                  new CallerRefusal({
+                    kind: 'constraint',
+                    name: 'MAX_LENGTH',
+                    count: count + 1,
+                    caller: side,
+                  }),
+              )(original)
+            : original;
+      expect(said(planted(c, 'read', other('read')))).toContain(
         `: the count ${String(count + 1)}, expected`,
       );
-      expect(said(planted(c, 'write', other))).toContain(
+      expect(said(planted(c, 'write', other('write')))).toContain(
         `: the count ${String(count + 1)}, expected`,
       );
     });
@@ -307,22 +306,6 @@ describe.skipIf(HUB === undefined)(
   },
 );
 
-/** The limits of the library: a `Record`, so that a limit added is listed. */
-const LIMITS: Readonly<Record<IdentifierLimit, true>> = {
-  INPUT_LENGTH: true,
-  MARKS_IN_A_ROW: true,
-};
-
-describe.skipIf(HUB === undefined)("the README's list of limits", () => {
-  it('is the limits of this port', () => {
-    const limits = HUB?.readme.limits ?? [];
-    for (const { refusal, reads } of limits) {
-      expect(reads, refusal).toEqual(['identifier']);
-    }
-    expect(limits.map((l) => l.refusal).sort()).toEqual(Object.keys(LIMITS).sort());
-  });
-});
-
 describe.skipIf(HUB === undefined)("the hub's own capability of joiners", () => {
   it('marks a case of a joiner the full bases read, and no other', () => {
     const marked = ALL.filter((c) => OWN[JOINERS]?.(c) === true);
@@ -386,16 +369,9 @@ describe.skipIf(HUB === undefined)('a ranged read, planted to read past its rang
 
 describe.skipIf(HUB === undefined)('a range read after a character beyond U+FFFF', () => {
   // The range starts two string indexes in and one code point in, so a start counted in code
-  // points moves every index the read refuses at. With a character of one unit before it, the two
-  // counts agree, and nothing the reader asks tells them apart.
-  it("is the reader's, one code point of two string indexes", () => {
-    expect(IDENTIFIER.around).toBe(AROUND);
-    expect(AROUND.before.length).toBe(2);
-    expect(Array.from(AROUND.before)).toHaveLength(1);
-    expect(AROUND.before.codePointAt(0)).toBeGreaterThan(0xffff);
-  });
-
-  it("fails a library that counts a range's start in code points, and only so", () => {
+  // points moves every index the read refuses at. The reader holds the character there to be
+  // beyond U+FFFF (adapterFaults).
+  it("fails a library that counts a range's start in code points", () => {
     const c = first((o) => o.refused?.reason === 'NOT_START_CHARACTER');
     // The library's refusal of a range, at the index a start counted in code points gives.
     const inCodePoints =
@@ -412,11 +388,6 @@ describe.skipIf(HUB === undefined)('a range read after a character beyond U+FFFF
         }
       };
     expect(said(planted(c, 'read', inCodePoints))).toContain('read(a range of a string)');
-    const ascii: Adapter = {
-      ...identifierAdapter(),
-      formats: { identifier: { ...IDENTIFIER, around: { ...AROUND, before: 'x' } } },
-    };
-    expect(planted(c, 'read', inCodePoints, ascii)).toEqual([]);
   });
 });
 
@@ -441,7 +412,10 @@ describe.skipIf(HUB === undefined)('a refusal for a constraint', () => {
           } catch (thrown) {
             port = IDENTIFIER.refusal(thrown);
           }
-          expect(port, `${c.id} ${entry}`).toMatchObject({ kind: 'constraint', caller });
+          expect(port, `${c.id} ${entry}`).toMatchObject({ kind: 'constraint' });
+          expect((port as { caller?: string }).caller, `${c.id} ${entry}`).toBe(
+            caller ? entry : undefined,
+          );
           expect(port, `${c.id} ${entry}`).not.toHaveProperty('index');
         }
       }
@@ -499,7 +473,7 @@ function handedAs(
 const formed = (empty: boolean) => (c: HubCase) => {
   const handed = handedOn(c);
   return (
-    handed?.handed.value !== undefined &&
+    handed?.kept.value !== undefined &&
     handed.refusal.kind === 'syntax' &&
     (handed.refusal.name === 'EMPTY') === empty
   );
@@ -507,7 +481,7 @@ const formed = (empty: boolean) => (c: HubCase) => {
 /** A case refused for a syntax where the form left the text. */
 const unformed = (c: HubCase) => {
   const handed = handedOn(c);
-  return handed?.refusal.kind === 'syntax' && handed.handed.value === undefined;
+  return handed?.refusal.kind === 'syntax' && handed.kept.value === undefined;
 };
 const kindOf = (kind: string) => (c: HubCase) => handedOn(c)?.refusal.kind === kind;
 
@@ -565,49 +539,24 @@ describe.skipIf(HUB === undefined)("a caller's refusal handed other than the lib
     expect(said(handedAs(c, CALLER_READ, index))).toContain('the index 0 into no value');
   });
 
-  it('fails a syntax handed another text, another range or another format', () => {
-    const c = first(unformed);
-    const slice = syntaxRead((t, f, to, ...rest) => [t.slice(f, to), 0, to - f, ...rest]);
-    expect(said(handedAs(c, slice, CALLER_WRITE))).toContain(
-      "read(a range of a string): a caller's refusal was handed the text",
+  it('fails a write handed another text, of a syntax and of a limit', () => {
+    // The reader holds a read's text, its range and the format, and a write's format; a write's
+    // text is held here.
+    const syntax = syntaxWrite((t, ...rest) => [`${t}x`, ...rest]);
+    expect(said(handedAs(first(unformed), CALLER_READ, syntax))).toContain(
+      "write: a caller's refusal of a write was handed the text",
     );
-    const range = syntaxRead((t, f, to, ...rest) => [t, f + 1, to, ...rest]);
-    expect(said(handedAs(c, range, CALLER_WRITE))).toMatch(
-      /a caller's refusal was handed \[\d+, \d+\), not \[\d+, \d+\)/u,
-    );
-    const standard = syntaxWrite((t, _fm, ...rest) => [t, STANDARD_IDENTIFIER_FORMAT, ...rest]);
-    expect(said(handedAs(c, CALLER_READ, standard))).toContain(
-      "write: a caller's refusal was handed another format than the one that refused",
-    );
-  });
-
-  it('fails a length or a limit handed another text, another range or another format', () => {
-    const other: IdentifierFormat = STANDARD_IDENTIFIER_FORMAT;
-    const read: Read = {
-      ...CALLER_READ,
-      length: (t, f, to, _fm, ...rest) => CALLER_READ.length(`${t}x`, f, to, other, ...rest),
-      limit: (t, f, to, fm, ...rest) => CALLER_READ.limit(t, f, to + 1, fm, ...rest),
-    };
-    const write: Write = {
+    const limit: Write = {
       ...CALLER_WRITE,
-      length: (_fm, ...rest) => CALLER_WRITE.length(other, ...rest),
       limit: (t, fm, ...rest) => CALLER_WRITE.limit(`${t}x`, fm, ...rest),
     };
-    const length = said(handedAs(first(kindOf('constraint')), read, write));
-    expect(length).toContain("read(string): a caller's refusal was handed the text");
-    expect(length).toContain("read(string): a caller's refusal was handed another format");
-    expect(length).toContain("write: a caller's refusal was handed another format");
-    const limit = said(handedAs(first(kindOf('limit')), read, write));
-    expect(limit).toMatch(/read\(string\): a caller's refusal was handed \[0, \d+\), not/u);
-    expect(limit).toContain("write: a caller's refusal was handed the text");
+    const found = said(handedAs(first(kindOf('limit')), CALLER_READ, limit));
+    expect(found).toContain("write: a caller's refusal of a write was handed the text");
+    expect(found).not.toContain('read(');
   });
 });
 
 describe("the adapter's own parts", () => {
-  it('asks the standard format the library exports', () => {
-    expect(IDENTIFIER.standard?.format).toBe(STANDARD_IDENTIFIER_FORMAT);
-  });
-
   it("hands on all a caller's refusal is given, of a read and of a write", () => {
     const refusal = (make: () => unknown) => {
       try {
@@ -626,55 +575,39 @@ describe("the adapter's own parts", () => {
     const long = 'a'.repeat(8193);
     for (const entry of ['read', 'write'] as const) {
       const ask = (text: string) => () => format[entry](text);
+      // A read's refusal is handed the text, its range and the format; a write's the format.
+      const handed = (text: string) => ({
+        caller: entry,
+        handed: entry === 'read' ? { text, from: 0, to: text.length, format } : { format },
+      });
       expect(refusal(ask('1'))).toEqual({
         kind: 'syntax',
         name: 'NOT_START_CHARACTER',
         index: 0,
-        caller: true,
+        ...handed('1'),
       });
       expect(refusal(ask('abc'))).toEqual({
         kind: 'constraint',
         name: 'MAX_LENGTH',
         count: 3,
         bound: 2,
-        caller: true,
+        ...handed('abc'),
       });
       expect(refusal(ask(marks))).toEqual({
         kind: 'limit',
         name: 'MARKS_IN_A_ROW',
         bound: 30,
         index: 1,
-        caller: true,
+        ...handed(marks),
       });
       expect(refusal(ask(long))).toEqual({
         kind: 'limit',
         name: 'INPUT_LENGTH',
         bound: 8192,
         index: 8192,
-        caller: true,
+        ...handed(long),
       });
     }
-  });
-
-  it('takes a RangeError of the options for their refusal, and no refusal of a text', () => {
-    const thrown = (make: () => unknown): unknown => {
-      try {
-        make();
-      } catch (caught) {
-        return caught;
-      }
-      return undefined;
-    };
-    expect(IDENTIFIER.refusesOptions(thrown(() => identifierProfile({ start: 'NONE' })))).toBe(
-      true,
-    );
-    expect(IDENTIFIER.refusesOptions(new TypeError('a fault of the case'))).toBe(false);
-    expect(
-      IDENTIFIER.refusesOptions(thrown(() => STANDARD_IDENTIFIER_FORMAT.read('a'.repeat(257)))),
-    ).toBe(false);
-    expect(
-      IDENTIFIER.refusesOptions(thrown(() => STANDARD_IDENTIFIER_FORMAT.read('a'.repeat(8193)))),
-    ).toBe(false);
   });
 
   it("holds an option's name and value to the README's, as a fault of the case", () => {
