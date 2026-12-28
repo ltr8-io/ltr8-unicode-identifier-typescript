@@ -2,11 +2,16 @@ import { describe, expect, it } from 'vitest';
 
 import {
   IdentifierConstraintError,
+  identifierFormat,
+  identifierProfile,
   type IdentifierLimit,
   IdentifierLimitError,
   IdentifierSyntaxError,
+  STANDARD_IDENTIFIER_FORMAT,
 } from '../../src/index.js';
 import {
+  CALLER_READ,
+  CALLER_WRITE,
   CallerRefusal,
   COUNTS,
   COUNTS_ON_15_0,
@@ -17,6 +22,7 @@ import {
   JOINERS,
   LACKS,
   LACKS_ON_15_0,
+  optionsOf,
   OWN,
 } from './identifier.js';
 import {
@@ -281,8 +287,132 @@ describe.skipIf(HUB === undefined)("the hub's own capability of joiners", () => 
   });
 
   it('is declared on a host that has no joiner in XID_Continue, and only there', () => {
-    expect(identifierAdapter().declared).toEqual(HAS_JOINERS ? LACKS : LACKS_ON_15_0);
+    // The host's own word for its version, apart from the property the adapter asks.
+    const fifteen = process.versions.unicode === '15.0';
+    expect(HAS_JOINERS).toBe(!fifteen);
+    expect(identifierAdapter().declared).toEqual(fifteen ? LACKS_ON_15_0 : LACKS);
     expect(Object.keys(LACKS)).toEqual(['octets']);
     expect(Object.keys(LACKS_ON_15_0).sort()).toEqual(['joiners', 'octets']);
+  });
+});
+
+/** The cases this port is asked, those of no octets. */
+const ASKED_CASES = ALL.filter((c) => c.octets === undefined);
+
+describe.skipIf(HUB === undefined)('a ranged read, planted to read past its range', () => {
+  // The reader's own proof of a range counts the cases of octets, which this port lacks and which
+  // fail whatever is planted, so the proof is held here over the cases it is asked.
+  const ranged: readonly (readonly [string, number])[] = [
+    ['read', 1],
+    ['tryRead', 1],
+    ['isValid', 1],
+    ['isWritable', 1],
+    ['readString', 1],
+    ['tryReadString', 1],
+    ['readValue', 2],
+    ['tryReadValue', 2],
+  ];
+  for (const [member, at] of ranged) {
+    for (const side of ['start', 'end'] as const) {
+      it(`fails a case where ${member} reads from its text's ${side}`, () => {
+        const moved =
+          (original: Member): Member =>
+          (...args) => {
+            if (args[at] === undefined) return original(...args);
+            const out = [...args];
+            if (side === 'start') out[at] = 0;
+            else out[at + 1] = (args[0] as string).length;
+            return original(...out);
+          };
+        expect(ASKED_CASES.some((c) => planted(c, member, moved).length > 0)).toBe(true);
+      });
+    }
+  }
+});
+
+describe("the adapter's own parts", () => {
+  it('asks the standard format the library exports', () => {
+    expect(IDENTIFIER.standard?.format).toBe(STANDARD_IDENTIFIER_FORMAT);
+  });
+
+  it("hands on all a caller's refusal is given, of a read and of a write", () => {
+    const refusal = (make: () => unknown) => {
+      try {
+        make();
+      } catch (thrown) {
+        return thrown instanceof CallerRefusal ? thrown.refusal : thrown;
+      }
+      return undefined;
+    };
+    const format = identifierFormat({
+      maxLength: 2,
+      readRefusal: CALLER_READ,
+      writeRefusal: CALLER_WRITE,
+    });
+    const marks = `a${'\u0301'.repeat(31)}`;
+    const long = 'a'.repeat(8193);
+    for (const entry of ['read', 'write'] as const) {
+      const ask = (text: string) => () => format[entry](text);
+      expect(refusal(ask('1'))).toEqual({
+        kind: 'syntax',
+        name: 'NOT_START_CHARACTER',
+        index: 0,
+        caller: true,
+      });
+      expect(refusal(ask('abc'))).toEqual({
+        kind: 'constraint',
+        name: 'MAX_LENGTH',
+        count: 3,
+        bound: 2,
+        caller: true,
+      });
+      expect(refusal(ask(marks))).toEqual({
+        kind: 'limit',
+        name: 'MARKS_IN_A_ROW',
+        bound: 30,
+        index: 1,
+        caller: true,
+      });
+      expect(refusal(ask(long))).toEqual({
+        kind: 'limit',
+        name: 'INPUT_LENGTH',
+        bound: 8192,
+        index: 8192,
+        caller: true,
+      });
+    }
+  });
+
+  it('takes a RangeError of the options for their refusal, and no refusal of a text', () => {
+    const thrown = (make: () => unknown): unknown => {
+      try {
+        make();
+      } catch (caught) {
+        return caught;
+      }
+      return undefined;
+    };
+    expect(IDENTIFIER.refusesOptions(thrown(() => identifierProfile({ start: 'NONE' })))).toBe(
+      true,
+    );
+    expect(IDENTIFIER.refusesOptions(new TypeError('a fault of the case'))).toBe(false);
+    expect(
+      IDENTIFIER.refusesOptions(thrown(() => STANDARD_IDENTIFIER_FORMAT.read('a'.repeat(257)))),
+    ).toBe(false);
+    expect(
+      IDENTIFIER.refusesOptions(thrown(() => STANDARD_IDENTIFIER_FORMAT.read('a'.repeat(8193)))),
+    ).toBe(false);
+  });
+
+  it("holds an option's name and value to the README's, as a fault of the case", () => {
+    expect(() => optionsOf({ start_base: 'NFC' })).toThrow(TypeError);
+    expect(() => optionsOf({ normalization: 'XID' })).toThrow(TypeError);
+    expect(() => optionsOf({ medial: 1 })).toThrow(TypeError);
+    expect(() => optionsOf({ min_length: '1' })).toThrow(TypeError);
+    expect(() => optionsOf({ width: 1 })).toThrow(TypeError);
+    expect(optionsOf({ min_length: 1, max_length: 3 })).toMatchObject({
+      minLength: 1,
+      maxLength: 3,
+    });
   });
 });
