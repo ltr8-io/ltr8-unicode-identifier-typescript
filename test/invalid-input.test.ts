@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { isFormatControl, isLetter } from '../src/general-category.js';
-import { identifierParser } from '../src/identifier-parser.js';
+import { identifierFormat } from '../src/identifier-format.js';
 import {
   identifierEnd,
   identifierProfile,
@@ -30,6 +30,7 @@ import {
 } from '../src/restriction-level.js';
 import { UNICODE_VERSIONS, unicodeLatest, unicodeOf, unicodeVersionOf } from '../src/version.js';
 import { isIdContinue, isIdStart, isXidContinue, isXidStart } from '../src/xid.js';
+import { refusalOf } from './refusal-of.js';
 
 // The one rule for input that is not what a function is for: input that is data never throws,
 // but for a parser's `parse`, whose error is its refusal, and where a rule cannot hold the answer is
@@ -157,11 +158,11 @@ describe('empty text', () => {
   });
 
   it('is refused by a parser at its start, where a Start character is wanted', () => {
-    const parser = identifierParser({ profile: PROFILE });
-    expect(parser.refusal('')).toEqual({ rule: 'EMPTY', index: 0 });
-    expect(parser.tryParse('')).toBeUndefined();
+    const parser = identifierFormat({ profile: PROFILE });
+    expect(refusalOf(parser, '')).toEqual({ rule: 'EMPTY', index: 0 });
+    expect(parser.tryRead('')).toBeUndefined();
     expect(parser.isValid('')).toBe(false);
-    expect(() => parser.parse('')).toThrow(SyntaxError);
+    expect(() => parser.read('')).toThrow(SyntaxError);
   });
 });
 

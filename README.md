@@ -106,15 +106,15 @@ refused?.message;
 // the character at index 0 cannot start an identifier -- its Start characters are XID_Start and "_"
 ```
 
-`identifierViolation` judges a name as it stands. A parser takes the name as it was written, puts it
+`identifierViolation` judges a name as it stands. A format takes the name as it was written, puts it
 in the profile's form and answers the identifier:
 
 ```ts
-import { identifierParser } from '@ltr8/unicode-identifier';
+import { identifierFormat } from '@ltr8/unicode-identifier';
 
-const parser = identifierParser({ profile: names });
-parser.parse('Total'); // 'total'
-parser.parse('2nd_place'); // throws an IdentifierSyntaxError: rule 'NOT_START_CHARACTER', index 0
+const format = identifierFormat({ profile: names });
+format.read('Total'); // 'total'
+format.read('2nd_place'); // throws an IdentifierSyntaxError: rule 'NOT_START_CHARACTER', index 0
 ```
 
 Two names that read alike share a skeleton, so a set of names can be checked for look-alikes:
@@ -143,6 +143,11 @@ identifier in NFC. A caller states what differs:
 | `medial`            | Characters that may stand between two Continue characters                   |
 | `exclude`           | Characters removed from every set                                           |
 | `normalization`     | The form a name must be in                                                  |
+
+Each set is given as a `string`, and is its code points; anything else is a `TypeError`, an array
+or another iterable among them, and no iterator of the caller's is called. A base or a form that is
+none of its names is a `RangeError`, a symbol among them; one that is an object, a function or a
+symbol is named in the message by its kind, and none of its code is called.
 
 It throws a `RangeError` for a profile that would admit nothing or admit ambiguously. The profile
 built is a record of `startBase`, `continueBase`, the four sets as sorted code points, and
@@ -189,10 +194,23 @@ naming the version that judged, and a profile may not add one, as it may add no 
 
 ### Which identifier is this text?
 
-`identifierParser({ profile, minLength, maxLength })` makes a parser, once, which then reads a text
-in one call. It puts the text in the profile's form, judges the length of what that makes and then
-what it is, as `identifierViolation` does, and answers it: the value. Compare and keep the value
-answered, never the text: `e` and U+0301 read, under a profile in NFC, as the one character `é`.
+`identifierFormat({ profile, minLength, maxLength, readRefusal, writeRefusal })` makes a format,
+once, which then reads a text in one call, and writes one. It puts the text in the profile's form,
+judges the length of what that makes and then what it is, as `identifierViolation` does, and answers
+it: the value. Compare and keep the value answered, never the text: `e` and U+0301 read, under a
+profile in NFC, as the one character `é`. Each option left out is its default: the profile
+`identifierProfile()`, UAX #31's default identifier in NFC; `minLength` 0; `maxLength` 256; and the
+library's refusals. `STANDARD_IDENTIFIER_FORMAT` is the format of no option.
+
+A profile is best made by `identifierProfile` or `identifierProfileOf`. One made by hand is checked
+where the format is made, each member read once: a base or a form none this library has is a
+`RangeError`, and a set that is no array of whole numbers a `TypeError`, or a `RangeError` for a
+number that is no code point. The format keeps no object of the caller's, a profile of the
+library's included: what was read is copied into a fresh frozen profile, each set a fresh frozen
+array, sorted and distinct, and that copy is the one `options.profile` answers and every read
+judges by. So a read never meets a bad profile: a getter, a proxy or an accessor in a set that
+answers otherwise after the format is made changes nothing of it, and no method of a set of the
+caller's is called.
 
 A text is judged in this order, and refused for the first that refuses it:
 
@@ -203,55 +221,87 @@ A text is judged in this order, and refused for the first that refuses it:
 5. the value's length against `minLength`, then against `maxLength`;
 6. the value, by the profile.
 
-| Member           | Answers                                                                              |
-| ---------------- | ------------------------------------------------------------------------------------ |
-| `parse(text)`    | the identifier, or throws                                                            |
-| `tryParse(text)` | the identifier, or `undefined` where the text is refused                             |
-| `isValid(text)`  | whether the text reads                                                               |
-| `refusal(text)`  | why `parse` would refuse the text, with no error made, or `undefined` where it reads |
-| `options`        | what the parser was made with, each default filled in                                |
+| Member                                  | Answers                                                                |
+| --------------------------------------- | ---------------------------------------------------------------------- |
+| `read(text, from?, to?)`                | the identifier, or throws what the read refusal answers                |
+| `tryRead(text, from?, to?)`             | the identifier, or `undefined` where the text is refused               |
+| `readString(text, from?, to?)`          | the text as it is given, where `read` reads it                         |
+| `tryReadString(text, from?, to?)`       | the text as it is given, or `undefined`                                |
+| `readValue(text, value, from?, to?)`    | what `value(text, from, to, identifier)` makes, where `read` reads it  |
+| `tryReadValue(text, value, from?, to?)` | the same, or `undefined`                                               |
+| `isValid(text, from?, to?)`             | whether the text reads                                                 |
+| `write(text)`                           | the text as it is given, where `readString` reads it, or throws        |
+| `isWritable(text, from?, to?)`          | whether `write` would answer the text: as `isValid` answers            |
+| `options`                               | the profile and the lengths the format reads by, each default in force |
+
+Every read takes a whole string or the range `from` to `to` of one, string indexes, and judges the
+range as it would the string it holds; every index it gives is into the whole string. A range that
+is not one, `from` above `to`, past the end or no whole number, throws a `RangeError`, from the
+quiet reads too. Only `undefined` is an absent bound: `null` is no whole number, and is a
+`RangeError`. A quiet read answers `undefined`, and `isValid` `false`, for a text that is no
+string; a read that throws throws a `TypeError`. `readValue`'s `value` is called once, after the
+whole range is judged, and only where it reads; it may not answer `null` or `undefined`, a
+`TypeError`.
+
+`write(text)` answers `text` as it is given, so that `readString` of what is written is the same
+text and `read` the same identifier; it refuses a text where `readString` would, for the same
+reason at the same index. An identifier is a text already, so it is the write of the value and of
+the text both. The identifier read need not be written: where its form lengthens a run of marks
+past 30, the identifier a format answers is refused when it is written or read again (More than 30
+marks in a row, below). A JavaScript string is immutable and has no builder, so a write answers the
+text and the caller joins it.
+
+`isWritable`, like `isValid`, never throws for the value it is given, but what the caller's own
+code throws: it answers `false` for what is no string, where `write` throws a `TypeError`. No check
+or read calls the caller's code for it, so here nothing does throw: a `Uint8Array`, a view over a
+detached or shrunk buffer, an `Array` and a revoked proxy are each no string, and a check answers
+`false` for each, a quiet read `undefined`. This port reads no octets. A range that is not one is
+the caller's fault, and throws a `RangeError` from `isWritable` as from every read.
+
+Every figure a format answers or hands a refusal is a `number`, since every value one can take is a
+safe integer: an index, `from` and `to`, a count and a bound, each at most 65,536. No figure is a
+`bigint`.
 
 A refusal is one of three kinds, none a kind of another:
 
-- **The text is no identifier of the profile.** `parse` throws an `IdentifierSyntaxError` and
-  `refusal` answers a record, each with a `rule` and an `index`. The rule is `'EMPTY'`,
-  `'NOT_START_CHARACTER'`, `'JOINER_OUT_OF_CONTEXT'`, `'MEDIAL_AFTER_MEDIAL'`,
-  `'NOT_IDENTIFIER_CHARACTER'` or `'MEDIAL_AT_END'`. `index` is a string index into the text as
-  the caller wrote it, and nothing of the form's value is held. Where the form changed the text,
-  it is the start of the character written whose form holds the character refused: a run the
-  form composes or reorders as one, `e` and U+0301 in NFC, is answered by its start, and a
-  character the form deletes, a soft hyphen in `NFKC_CASEFOLD`, is passed over to the next. The
-  parser finds it by normalizing O(log n) prefixes of the text, and not each: a text of 8,192 code
-  points, refused at its last, is put in the form 15 times. A refusal for an empty value is at
-  index 0. A lone surrogate is refused before anything but the input ceiling is asked of the text,
-  whatever the form would make of it. A minor version may add a rule; a caller that matches every
-  rule keeps a default case. A caller that wants the value normalizes the text itself, with
-  `normalize(parser.options.profile.normalization, text)`, and asks
-  `identifierViolation(parser.options.profile, value)?.index` of it.
-- **The parser declines the length of the value**, and has judged nothing else of it. `parse`
-  throws an `IdentifierConstraintError` and `refusal` answers a record, each with a `constraint`,
-  `'MIN_LENGTH'` or `'MAX_LENGTH'`, and a `bound`, the `minLength` or `maxLength` the value was held
-  to, in code points. A minor version may add a constraint; a caller that matches every constraint
-  keeps a default case. A constraint that is no length would have no `bound`, and the member would
-  be absent.
-- **The text is more than a parser reads**, a limit that no option moves: store the text another
-  way, or read it with another reader. `parse` throws an `IdentifierLimitError`, a `RangeError`,
-  and `refusal` answers a record, each with a `limit`, a `bound` and an `index`, a string index.
-  The limit is `'INPUT_LENGTH'` where the text is more than 8,192 code points, the `bound`, and the
-  index is that of its 8,193rd code point; or `'MARKS_IN_A_ROW'` where it has more than 30 marks in
-  a row, the `bound`, and the index is that of the run's first mark. Nothing else of the text was
-  judged, but that a text refused for its marks was first searched for a lone surrogate, and has
-  none. A minor version may add a limit; a caller that matches every limit keeps a default case.
+- **The text is no identifier of the profile.** A read throws an `IdentifierSyntaxError`, with a
+  `rule` and an `index`. The rule is `'EMPTY'`, `'NOT_START_CHARACTER'`,
+  `'JOINER_OUT_OF_CONTEXT'`, `'MEDIAL_AFTER_MEDIAL'`, `'NOT_IDENTIFIER_CHARACTER'` or
+  `'MEDIAL_AT_END'`. `index` is a string index into the text as the caller wrote it, and nothing of
+  the form's value is held. Where the form changed the text, it is the start of the character
+  written whose form holds the character refused: a run the form composes or reorders as one, `e`
+  and U+0301 in NFC, is answered by its start, and a character the form deletes, a soft hyphen in
+  `NFKC_CASEFOLD`, is passed over to the next. The format finds it by normalizing O(log n) prefixes
+  of the text, and not each: a text of 8,192 code points, refused at its last, is put in the form
+  15 times. A refusal for an empty value is at the range's start, 0 for a whole text. A lone
+  surrogate is refused before anything but the input ceiling is asked of the text, whatever the
+  form would make of it. A minor version may add a rule; a caller that matches every rule keeps a
+  default case. A refusal of a caller's own is handed the value and the index into it (A caller's
+  refusal, below).
+- **The format declines the length of the value**, and has judged nothing else of it. A read
+  throws an `IdentifierConstraintError`, with a `constraint`, `'MIN_LENGTH'` or `'MAX_LENGTH'`, a
+  `count`, the value's length, and a `bound`, the `minLength` or `maxLength` the value was held
+  to, each in code points. A refused write's `count` is the length of the text it would have
+  written. A minor version
+  may add a constraint; a caller that matches every constraint keeps a default case.
+- **The text is more than a format reads**, a limit that no option moves: store the text another
+  way, or read it with another reader. A read throws an `IdentifierLimitError`, a `RangeError`,
+  with a `limit`, a `bound` and an `index`, a string index. The limit is `'INPUT_LENGTH'` where the
+  text is more than 8,192 code points, the `bound`, and the index is that of its 8,193rd code
+  point; or `'MARKS_IN_A_ROW'` where it has more than 30 marks in a row, the `bound`, and the index
+  is that of the run's first mark. Nothing else of the text was judged, but that a text refused for
+  its marks was first searched for a lone surrogate, and has none. A minor version may add a limit;
+  a caller that matches every limit keeps a default case.
 
 Each error is an `IdentifierParserError`, the type `IdentifierSyntaxError |
 IdentifierConstraintError | IdentifierLimitError`, and `isIdentifierParserError(e)` tells one from
-anything else thrown, such as the `RangeError` of options no parser can be made with. `instanceof`
+anything else thrown, such as the `RangeError` of options no format can be made with. `instanceof`
 narrows over the union. A minor version may add a kind of refusal, as it may a rule, a constraint or
 a limit, so a caller that matches every kind keeps a default case.
 
 ```ts
 try {
-  parser.parse(text);
+  format.read(text);
 } catch (e) {
   if (!isIdentifierParserError(e)) throw e;
   if (e instanceof IdentifierSyntaxError) {
@@ -268,19 +318,46 @@ try {
 ```
 
 A refusal holds nothing else of the text. A message states the rule and the index, the option and
-its bound, or the limit's bound and the index, and no error has a cause, so each is safe to log. A
-caller that shows the text quotes it itself:
+its bound, or the limit's bound and the index, and no error has a cause, so each is safe to log.
+
+#### A caller's refusal
+
+A format throws what its refusal answers. `readRefusal` and `writeRefusal` are objects of three
+functions, each answering the error to throw, and each called only where a read or a write that
+throws refuses: a quiet read and a check call none. The library's are `IDENTIFIER_READ_REFUSAL` and
+`IDENTIFIER_WRITE_REFUSAL`, frozen; a caller that words one kind spreads them for the rest. Each
+method is read once, where the format is made, and called with the caller's object as `this`; a
+method changed after, or a getter that answers another function, changes nothing of the format. A
+read's refusal is handed the very string the read was given, the range and the format, and each
+index into the whole string; a write's `syntax` and `limit` the caller's own string, and its
+`length` no text.
+
+| Method                                                                | Reached where                                         |
+| --------------------------------------------------------------------- | ----------------------------------------------------- |
+| read `syntax(text, from, to, format, rule, index, value, valueIndex)` | the range is no identifier                            |
+| read `length(text, from, to, format, constraint, count, bound)`       | the format declines the value's length, `count`       |
+| read `limit(text, from, to, format, limit, bound, index)`             | the range passes a limit                              |
+| write `syntax(text, format, rule, index, value, valueIndex)`          | the text is no identifier                             |
+| write `length(format, constraint, count, bound)`                      | the format declines the value's length; no text given |
+| write `limit(text, format, limit, bound, index)`                      | the text passes a limit                               |
+
+`value` is what the profile's form made of the range, where that is not the text the range holds,
+and `valueIndex` the index of the character refused in it; otherwise each is `undefined`, and so
+wherever the range holds a lone surrogate. An `EMPTY` of a range the form emptied is handed the
+value `''` at 0. A caller that shows the text quotes it itself:
 
 ```ts
 import { quote } from '@ltr8/unicode-units';
 
-const refusal = parser.refusal('a--b');
-if (refusal !== undefined) {
-  if ('rule' in refusal) console.log(refusal.rule, quote('a--b'), refusal.index);
-  else if ('constraint' in refusal) console.log(refusal.constraint, refusal.bound);
-  else console.log(refusal.limit, refusal.index);
-}
-// NOT_IDENTIFIER_CHARACTER "a--b" 1
+const quoting = identifierFormat({
+  profile: names,
+  readRefusal: {
+    ...IDENTIFIER_READ_REFUSAL,
+    syntax: (text, from, to, _format, rule, index) =>
+      new SyntaxError(`${quote(text.slice(from, to))}: ${rule} at ${String(index - from)}`),
+  },
+});
+quoting.read('a--b'); // throws SyntaxError: "a--b": NOT_IDENTIFIER_CHARACTER at 1
 ```
 
 **A length is in code points**, so that every port of the library refuses the same texts: a
@@ -292,7 +369,7 @@ character beyond U+FFFF counts one, and so does a lone surrogate. Two lengths ar
   point in NFC, U+FDFA is 18 in NFKC, and a soft hyphen is none in `NFKC_CASEFOLD`.
 - **The text's**, as it is given, against the input ceiling of 8,192 code points, which no option
   sets or moves. It bounds what a form is asked to do, and so the time of a read, whatever the
-  text and whatever the parser's options.
+  text and whatever the format's options.
 
 **More than 30 marks in a row** is a limit too, which no option and no form moves: it holds under
 `NONE` and `ASCII_CASEFOLD` as under the rest. The text is counted as it is written, before its
@@ -303,7 +380,7 @@ that is a mark, as U+034F and the variation selectors are, counts. Anything else
 figure is UAX #15's Stream-Safe Text Format's, but this counts otherwise than it does: a mark by its
 category and not its combining class, and the text and not its NFKD, so 16 of U+0344 read, whose
 NFD is 32 marks. So a value need not read again: where its form lengthens a run past 30, the
-value a parser answers is refused when it is read again, as `q`, U+FF9E, U+FF9F, U+034E and 27 of
+value a format answers is refused when it is read again, as `q`, U+FF9E, U+FF9F, U+034E and 27 of
 U+0344 is, whose value holds 57 marks in a row under every form that decomposes. The run is judged
 after a lone surrogate, which is refused first wherever it stands, and before the form.
 
@@ -427,21 +504,21 @@ host's version does not assign the character.
 
 ## The public surface
 
-| Task                       | Exports                                                                                                                                                                                                  |
-| -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Settle a Unicode version   | `unicodeRuntime`, `unicodeOf`, `unicodeLatest`, `unicodeVersionOf`, `UNICODE_VERSIONS`, `Unicode`, `UnicodeVersion`                                                                                      |
-| Know the host              | `hostUnicodeVersion`, `detectUnicodeVersion`, `describeHostUnicode`, `hostJudgement`, `DetectedUnicodeVersion`                                                                                           |
-| Declare a profile          | `identifierProfile`, `identifierProfileOf`, `profileIncoherence`, `IdentifierProfile`, `IdentifierProfileDeclaration`, `IdentifierBase`                                                                  |
-| Judge a name               | `identifierViolation`, `identifierEnd`, `Violation`, `ViolationRule`                                                                                                                                     |
-| Read a name                | `identifierParser`, `IdentifierParser`, `IdentifierParserOptions`, `IdentifierSyntaxError`, `IdentifierConstraintError`, `IdentifierLimitError`, `IdentifierParserError`, `isIdentifierParserError`      |
-| A parser's refusal         | `IdentifierRefusal`, `IdentifierSyntaxRefusal`, `IdentifierConstraintRefusal`, `IdentifierConstraint`, `IdentifierLimitRefusal`, `IdentifierLimit`                                                       |
-| A profile's character sets | `profileStart`, `profileContinue`, `profileMedial`, `profileAdmits`, `profileAdds`                                                                                                                       |
-| Normalize                  | `normalize`, `isNormalized`, `nfc`, `isNfc`, `nfd`, `nfkc`, `nfkd`, `nfkcCasefold`, `asciiCasefold`, `Normalization`                                                                                     |
-| Look-alikes                | `Unicode.skeleton`, `confusable`, `firstCollision`, `confusableScope`; `ConfusableScope`, `ConfusableCollision`                                                                                          |
-| Restricted characters      | `Unicode.isIdentifierAllowed`, `restrictedCharacter`                                                                                                                                                     |
-| Scripts and levels         | `Unicode.restrictionLevel`, `admits`, `scripts`, `scriptExtensions`; `RESTRICTION_LEVELS`, `restrictsScripts`, `restrictsCharacters`, `RestrictionLevel`, `ScriptCombination`                            |
-| Character properties       | `isXidStart`, `isXidContinue`, `isIdStart`, `isIdContinue`, `isDefaultIgnorable`, `isWhitespace`, `isPatternWhitespace`, `isVirama`, `joiningType`, `JoiningType`, `scriptOf`, `scriptNamed`, `ScriptId` |
-| Joiners                    | `joinerPermitted`, `ZWNJ`, `ZWJ`                                                                                                                                                                         |
+| Task                       | Exports                                                                                                                                                                                                                                                                               |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Settle a Unicode version   | `unicodeRuntime`, `unicodeOf`, `unicodeLatest`, `unicodeVersionOf`, `UNICODE_VERSIONS`, `Unicode`, `UnicodeVersion`                                                                                                                                                                   |
+| Know the host              | `hostUnicodeVersion`, `detectUnicodeVersion`, `describeHostUnicode`, `hostJudgement`, `DetectedUnicodeVersion`                                                                                                                                                                        |
+| Declare a profile          | `identifierProfile`, `identifierProfileOf`, `profileIncoherence`, `IdentifierProfile`, `IdentifierProfileDeclaration`, `IdentifierBase`                                                                                                                                               |
+| Judge a name               | `identifierViolation`, `identifierEnd`, `Violation`, `ViolationRule`                                                                                                                                                                                                                  |
+| Read and write a name      | `identifierFormat`, `STANDARD_IDENTIFIER_FORMAT`, `IdentifierFormat`, `IdentifierFormatOptions`, `ResolvedIdentifierFormatOptions`, `IdentifierValue`                                                                                                                                 |
+| A format's refusal         | `IDENTIFIER_READ_REFUSAL`, `IDENTIFIER_WRITE_REFUSAL`, `IdentifierReadRefusal`, `IdentifierWriteRefusal`, `IdentifierSyntaxError`, `IdentifierConstraintError`, `IdentifierLimitError`, `IdentifierParserError`, `isIdentifierParserError`, `IdentifierConstraint`, `IdentifierLimit` |
+| A profile's character sets | `profileStart`, `profileContinue`, `profileMedial`, `profileAdmits`, `profileAdds`                                                                                                                                                                                                    |
+| Normalize                  | `normalize`, `isNormalized`, `nfc`, `isNfc`, `nfd`, `nfkc`, `nfkd`, `nfkcCasefold`, `asciiCasefold`, `Normalization`                                                                                                                                                                  |
+| Look-alikes                | `Unicode.skeleton`, `confusable`, `firstCollision`, `confusableScope`; `ConfusableScope`, `ConfusableCollision`                                                                                                                                                                       |
+| Restricted characters      | `Unicode.isIdentifierAllowed`, `restrictedCharacter`                                                                                                                                                                                                                                  |
+| Scripts and levels         | `Unicode.restrictionLevel`, `admits`, `scripts`, `scriptExtensions`; `RESTRICTION_LEVELS`, `restrictsScripts`, `restrictsCharacters`, `RestrictionLevel`, `ScriptCombination`                                                                                                         |
+| Character properties       | `isXidStart`, `isXidContinue`, `isIdStart`, `isIdContinue`, `isDefaultIgnorable`, `isWhitespace`, `isPatternWhitespace`, `isVirama`, `joiningType`, `JoiningType`, `scriptOf`, `scriptNamed`, `ScriptId`                                                                              |
+| Joiners                    | `joinerPermitted`, `ZWNJ`, `ZWJ`                                                                                                                                                                                                                                                      |
 
 That is the whole of it. The tables, their encoding and the resolution of scripts are not exported.
 
@@ -453,16 +530,18 @@ That is the whole of it. The tables, their encoding and the resolution of script
 - **A number that is no code point has no property.** Every property is `false` of `-1`, `NaN`,
   `0x110000` and `65.5`, and such a number is of the script `'Unknown'`.
 - **A wrong argument is a `RangeError`**: a version not carried, a form, a base, a level or a script
-  that is none the library names, an incoherent profile, a length no parser can have, an index
-  outside the text. A value misspelled is refused and never read as another. To a parser, a length
-  that is no number, or a text that is no string given to `parse` or `refusal`, is a `TypeError`.
+  that is none the library names, an incoherent profile, a length no format can have, an index
+  or a range outside the text. A value misspelled is refused and never read as another. To a
+  format, a length that is no number, a refusal lacking a function, or a text that is no string
+  given to a read that throws or to `write`, is a `TypeError`.
 - **A refusal holds nothing of the input**, but a violation's `codePoint`.
   A message states the rule and the index, an option and its bound, or a limit's bound and the
   index, and names no character of the text, and no error has a cause, so a refusal is safe to
   log. What a caller gave, a profile's characters and a wrong argument, may be stated. A caller
   that shows its text quotes it with `@ltr8/unicode-units`' `quote`.
-- **Nothing is refused for you, but by a parser's `parse`.** It throws one of the library's three
-  error classes. Everywhere else a violation or a refusal is a value returned. Which profile, form
+- **Nothing is refused for you, but by a format's reads and its write.** Each throws what its
+  refusal answers, by default one of the library's three error classes. Everywhere else a violation
+  is a value returned. Which profile, form
   and level apply, and what to do with a refusal, are the caller's policy.
 - **A profile and a `Unicode` are immutable**, and a `Unicode`'s members are functions that hold
   it, so each may be passed on its own. An answer that is kept is frozen: the scripts of a code
@@ -480,12 +559,15 @@ That is the whole of it. The tables, their encoding and the resolution of script
   where the Java answers that they are `XID_Continue` and `ID_Continue` on every JDK.
 - A profile is declared by a record where the Java has a builder, and what the Java's profile and
   `Unicode` answer as methods are functions taking the profile, or members of a `Unicode`.
-- A parser reads a whole text, where the Java's also reads a range of one, and answers a refusal as
-  a record, where the Java's calls a function of the caller's. Its message for a character that
-  cannot start a name says why and which Unicode version judged, and names no character of the
-  text, where the Java's names the character at fault and says no more.
+- A format's write answers the text, where the Java's appends it to a `StringBuilder`, and its
+  refusals are handed `value` as a string or `undefined`, where the Java's are handed an
+  `Optional`. Its range is the last two arguments, optional, where the Java's comes before the value
+  function. The message of its refusal of a character that cannot start a name says why and which
+  Unicode version judged, and names no character of the text, where the Java's says no more than
+  the rule and the index.
 - An absent answer is `undefined` where the Java's is `Optional.empty`, and a violation with no
-  place has no `index` where the Java's is `-1`.
+  place has no `index` where the Java's is `-1`. So a refusal of a range the form left as it was
+  is handed `valueIndex` `undefined`, where the Java's is handed -1.
 - A script is its Unicode Character Database name as a string, JavaScript having no
   `Character.UnicodeScript`.
 - A level, the scripts of a text and `admits` judge a whole text, where the Java also takes a
@@ -494,6 +576,27 @@ That is the whole of it. The tables, their encoding and the resolution of script
   Java profile's `isStart`, `isContinue`, `isMedial`, `isIdentifierCharacter` and `adds`.
 - `hostUnicodeVersion`, `detectUnicodeVersion`, `describeHostUnicode` and `hostJudgement` have no
   Java counterpart.
+
+## Moving from 1.1
+
+The parser is removed, and no alias is kept. Each removed name, and what replaces it:
+
+| 1.1                                                                                         | Now                                                                                                |
+| ------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| `identifierParser({ profile, minLength, maxLength })`                                       | `identifierFormat({ profile, minLength, maxLength })`; the profile may be left out                 |
+| `identifierParser({ profile: identifierProfile() })`                                        | `STANDARD_IDENTIFIER_FORMAT`                                                                       |
+| `IdentifierParser`, `IdentifierParserOptions`                                               | `IdentifierFormat`, `IdentifierFormatOptions`                                                      |
+| `parser.parse(text)`, `parser.tryParse(text)`, `parser.isValid(text)`                       | `format.read(text)`, `format.tryRead(text)`, `format.isValid(text)`                                |
+| `parser.refusal(text)`, a record                                                            | the error `format.read` throws, whose members are the record's; or a `readRefusal` of the caller's |
+| `IdentifierRefusal`, `IdentifierSyntaxRefusal`                                              | `IdentifierSyntaxError`, whose `rule` and `index` the record held                                  |
+| `IdentifierConstraintRefusal`                                                               | `IdentifierConstraintError`, whose `constraint` and `bound` the record held, and now its `count`   |
+| `IdentifierLimitRefusal`                                                                    | `IdentifierLimitError`, whose `limit`, `bound` and `index` the record held                         |
+| `parser.options`                                                                            | `format.options`, the same three members                                                           |
+| a set given to `identifierProfile` or `identifierProfileOf` as an array or another iterable | a `string` of its code points; anything else is a `TypeError`                                      |
+| a symbol given as a base or a form, a `TypeError`                                           | a `RangeError`, as any other value that is none of the names                                       |
+
+Every read answers each text as the parser of the same options did, for the same rule at the same
+index.
 
 ## Building
 

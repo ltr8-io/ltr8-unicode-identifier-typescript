@@ -1,8 +1,8 @@
 # @ltr8/unicode-identifier — Unicode identifiers
 
 A TypeScript library: UAX #31's identifier syntax as profiles a caller declares
-(`src/identifier-profile.ts`) and a parser of one profile's identifiers
-(`src/identifier-parser.ts`), UAX #15's normalization forms (`src/nfc.ts`, `src/normalization.ts`),
+(`src/identifier-profile.ts`) and a format of one profile's identifiers
+(`src/identifier-format.ts`), UAX #15's normalization forms (`src/nfc.ts`, `src/normalization.ts`),
 and UTS #39's security mechanisms over the names a profile admits — identifier status and confusable
 skeletons (`src/version.ts`, `src/skeleton.ts`), the joiner contexts (`src/joining-controls.ts`) and
 the restriction levels (`src/restriction-level.ts`).
@@ -129,7 +129,8 @@ the hub's comparison is what runs the library on hosts of the two.
 `test/ucd-tables.test.ts` holds every table to the data file it is generated from and skips
 without `.references/`, so run the fetch script before trusting a green run.
 
-`test/hub/identifier.test.ts` asks every stated case of each of a parser's ways in, through
+`test/hub/identifier.test.ts` asks every stated case of each of a format's reads, of the text and
+of a range of a larger one, and of its write, through
 `test/hub/suite.ts`, this port's copy, with changes of its own, of the reader that the ltr8
 libraries with cases of this format share. It is written to the contract in the `README.md` of the
 cases. It skips those that a capability this port lacks marks, as the hub's `docs/differences.md`
@@ -290,11 +291,11 @@ described there as a temporary placeholder for staged publishing, and no release
 
 - No runtime dependency outside the ltr8 family. Node 24 or later and current browsers: no Node
   built-in and no DOM API in `src/`, which `tsconfig.json`'s empty `types` enforces.
-- Functions over plain data: a `Unicode`, a profile, a scope, a parser and a violation are records.
-  The one use of a class is an error a caller catches, the three a parser's `parse` throws, whose
-  union `IdentifierParserError` has no class of its own: `isIdentifierParserError` stands for
-  catching it (`parser-error.test.ts`). A wrong argument is a `RangeError`, and to a parser what
-  is not of its type at all a `TypeError`.
+- Functions over plain data: a `Unicode`, a profile, a scope, a format and a violation are records.
+  The one use of a class is an error a caller catches, the three the library's refusals answer,
+  whose union `IdentifierParserError` has no class of its own: `isIdentifierParserError` stands
+  for catching it (`parser-error.test.ts`). A wrong argument is a `RangeError`, and to a format
+  what is not of its type at all a `TypeError`.
 - **A comment says why, never what.** Present tense, current contract: no dates, no "used to", no
   "no longer". An edit deletes the comments it makes untrue.
 - `src/index.ts` is the whole surface, an explicit list, and the one place a comment says what:
@@ -311,7 +312,7 @@ described there as a temporary placeholder for staged publishing, and no release
 Each is easy to break silently; the test that holds it is named.
 
 - The runtime exports are exactly those `surface.test.ts` lists, a `Unicode` has exactly its eleven
-  members, a scope its three and a parser its five. The tables, their encoding (`src/encoded.ts`),
+  members, a scope its three and a format its eleven. The tables, their encoding (`src/encoded.ts`),
   the host's property escapes and the resolution of scripts are not exported.
 - Every table is what its Unicode data file states, over every code point, and for the scripts
   over every name (`ucd-tables.test.ts`), and is what the generator writes
@@ -323,31 +324,37 @@ Each is easy to break silently; the test that holds it is named.
   `identifierEnd` and `joinerPermitted` take one (`identifier-profile.test.ts`,
   `joining-controls.test.ts`).
 - `identifierViolation` never normalizes: text not in the profile's form is `NOT_NORMALIZED`
-  (`identifier-profile.test.ts`). A parser does, and is the only thing that does or that bounds a
+  (`identifier-profile.test.ts`). A format does, and is the only thing that does or that bounds a
   length.
-- A parser is what the hub's `docs/parser.md` says it is (`identifier-parser.test.ts`), and answers
-  the hub's stated cases as they state (`hub/identifier.test.ts`). It judges a text in this order,
-  and refuses it for the first that refuses: (1) the input ceiling, 8,192 code points of the text
-  as it is given, a lone surrogate counting one, a limit judged before the form since a host's
+- A format is what the hub's `docs/parser.md` says a parser is (`identifier-format.test.ts`), and
+  answers the hub's stated cases as they state (`hub/identifier.test.ts`). It judges a text in this
+  order, and refuses it for the first that refuses: (1) the input ceiling, 8,192 code points of the
+  text as it is given, a lone surrogate counting one, a limit judged before the form since a host's
   `normalize` can take seconds over a long text; (2) a lone surrogate; (3) more than 30 marks in a
-  row in the text as it is given, a limit under every form, `NONE` included, which bounds the
-  form's sort of a run, quadratic in the host; (4) the form, which refuses nothing; (5) the value's
-  length, against `minLength` and then `maxLength`; (6) the profile. A mark is `Mn`, `Mc` or `Me`,
-  the host's, or U+FF9E or U+FF9F; a `Default_Ignorable_Code_Point` that is no mark is passed
-  over; anything else ends a run. The run is found by one greedy match of a regular expression,
-  linear in the text: asking for 31 marks at each mark would be quadratic in a run
-  (`identifier-parser.test.ts`, marks in a row). A text with such a run is looked over whole for a
-  lone surrogate first, one after the run being refused before it. Its ways in agree with each
-  other and with `identifierViolation` of the normalized text, but for a lone surrogate and a long
-  run, which it refuses before the form is applied, whatever the form, the lengths and the
-  profile. It applies the form once, and does not ask whether the value is in it, which a
-  well-formed text's is. A refusal's index is into the text the caller wrote and a refusal holds no
-  value: where the form changed the text, `written-index.ts` maps the violation's index in the
-  value back to the start of the character written it came from, by bisecting the code point
-  boundaries on the length of each prefix's form (O(log n) forms, not n), exact because a prefix
-  whose form is the value's ends a segment and a form shrinks by at most `SHRINK` (4) units once
-  more is read; `written-index.test.ts` holds both over every form and the answer to the scan of
-  every prefix.
+  row in the text as it is given, a limit under every form, `NONE` included, which bounds the form's
+  sort of a run, quadratic in the host; (4) the form, which refuses nothing; (5) the value's length,
+  against `minLength` and then `maxLength`; (6) the profile. A mark is `Mn`, `Mc` or `Me`, the
+  host's, or U+FF9E or U+FF9F; a `Default_Ignorable_Code_Point` that is no mark is passed over;
+  anything else ends a run. The run is found by one greedy match of a regular expression, linear in
+  the text: asking for 31 marks at each mark would be quadratic in a run
+  (`identifier-format.test.ts`, marks in a row). A text with such a run is looked over whole for a
+  lone surrogate first, one after the run being refused before it. Its ways in agree with each other
+  and with `identifierViolation` of the normalized text, but for a lone surrogate and a long run,
+  which it refuses before the form is applied, whatever the form, the lengths and the profile. It
+  applies the form once, and does not ask whether the value is in it, which a well-formed text's is.
+  A refusal's index is into the text the caller wrote, and the library's error holds no value: where
+  the form changed the text, `written-index.ts` maps the violation's index in the value back to the
+  start of the character written it came from, by bisecting the code point boundaries on the length
+  of each prefix's form (O(log n) forms, not n), exact because a prefix whose form is the value's
+  ends a segment and a form shrinks by at most `SHRINK` (4) units once more is read;
+  `written-index.test.ts` holds both over every form and the answer to the scan of every prefix.
+- A format's reads of a range answer as the read of the text the range holds, each index into
+  the whole text; a range that is none is a `RangeError` from every read (`format.test.ts`). A
+  caller's refusal is handed the very string, the range, the format and the reason, with the
+  value and the index into it where the form changed the text; a write's `length` is handed no
+  text; a quiet read and a check call none of it (`format.test.ts`). `write(text)` answers the
+  text where `readString` reads it, and refuses it as the read does (`format.test.ts`,
+  `hub/identifier.test.ts`).
 - A refusal holds nothing of the input, and is safe to log: a message states the rule and the
   index, the option and its bound, or the limit's bound and index, and holds no character of the
   text, quoted or named `U+XXXX`, and no error has a cause. One member is made of the text and
@@ -368,8 +375,11 @@ Each is easy to break silently; the test that holds it is named.
   another: a version, a form, a base, a level, a script in a combination
   (`invalid-input.test.ts`).
 - What is kept and handed to every caller is frozen: the lists of versions and levels, a `Unicode`,
-  a scope, a profile and its sets, a parser with its options and its refusals, the scripts of a code
-  point (`surface.test.ts`).
+  a scope, a profile and its sets, a format with its options, the library's refusals, the scripts
+  of a code point (`surface.test.ts`). A profile given to a format is checked where the format is
+  made, each member read once, and always copied into a fresh frozen one, which the format keeps:
+  no object of the caller's is kept, since a frozen object, a frozen array or a proxy is no proof
+  of data (`format.test.ts`). A refusal's methods are read once, at the same place.
 - NFC and NFD need no table because Unicode's normalization stability policy freezes a
   character's canonical decomposition once encoded; text below U+0300 is NFC by construction,
   which the fast path of `nfc` and `isNfc` stands on (`normalization-forms.test.ts`).
@@ -388,12 +398,14 @@ Each is easy to break silently; the test that holds it is named.
   the methods of the Java's `IdentifierProfile` are functions taking the profile. The profile's
   members are named as the Java's accessors, `startBase` and `continueBase` among them; the
   declaration's `start` and `continue` are the words a format's own schema uses.
-- A parser reads a whole text and answers a refusal as a record (`parser.refusal(text)`), where the
-  Java also reads a range and calls an `IdentifierRefusal`, a function of the caller's. What is not
-  a string is refused by `tryParse` and `isValid`, and is a `TypeError` to `parse` and `refusal`.
+- A format's write answers the text, where the Java's appends it to a `StringBuilder`; its refusals
+  are handed `value` as a string or `undefined`, where the Java's are handed an `Optional`; and its
+  range is the last two arguments, optional. What is not a string is answered `undefined` by a quiet
+  read and `false` by `isValid` and `isWritable`, and is a `TypeError` to a read that throws and to
+  `write`.
 - An absent answer is `undefined` where the Java's is `Optional.empty`; a violation with no place
   has no `index` where the Java's is `-1`, and a constraint that is no length would have no `bound`.
-- Every refusal of a parse is an `IdentifierParserError`, a union type and its guard
+- Every refusal of the library's is an `IdentifierParserError`, a union type and its guard
   `isIdentifierParserError`, where the Java's is a sealed base class. The hub's README lists two
   limits, `INPUT_LENGTH` and `MARKS_IN_A_ROW`, each an `IdentifierLimitError` here, and the hub's
   test reads the list and holds every case refused for one to that kind

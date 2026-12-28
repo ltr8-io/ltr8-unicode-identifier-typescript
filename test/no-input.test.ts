@@ -4,17 +4,18 @@ import {
   IdentifierConstraintError,
   identifierEnd,
   IdentifierLimitError,
-  identifierParser,
+  identifierFormat,
   identifierProfile,
   IdentifierSyntaxError,
   identifierViolation,
   isXidContinue,
   joinerPermitted,
   unicodeOf,
-  type IdentifierParser,
+  type IdentifierFormat,
   type IdentifierProfile,
   type Violation,
 } from '../src/index.js';
+import { refusalOf } from './refusal-of.js';
 
 /**
  * A refusal holds nothing of the input: no character, no quotation, no `U+XXXX` name of one, and
@@ -123,9 +124,9 @@ describe('a violation of a text', () => {
 });
 
 /** A parser left at its defaults, and one made with options of every kind. */
-const PARSERS: readonly (readonly [string, IdentifierParser])[] = [
-  ['the bare parser', identifierParser({ profile: KEBAB })],
-  ['a parser with options', identifierParser({ profile: FOLDING, minLength: 0, maxLength: 64 })],
+const PARSERS: readonly (readonly [string, IdentifierFormat])[] = [
+  ['the bare parser', identifierFormat({ profile: KEBAB })],
+  ['a parser with options', identifierFormat({ profile: FOLDING, minLength: 0, maxLength: 64 })],
 ];
 
 /** Each rule a parser refuses a text by, the secret where the fault is found and around it. */
@@ -147,13 +148,13 @@ describe.each(PARSERS)('a refusal by %s', (_name, parser) => {
   const syntax = SYNTAX.filter(([text]) => form !== 'NFKC_CASEFOLD' || !text.includes('\u200D'));
 
   it.each(syntax)('of %j says its rule and index, and nothing of the text', (text, rule) => {
-    const refusal = parser.refusal(text);
+    const refusal = refusalOf(parser, text);
     expect(refusal !== undefined && 'rule' in refusal ? refusal.rule : undefined).toBe(rule);
     if (refusal === undefined || !('rule' in refusal)) return;
     expect(Object.keys(refusal).sort()).toEqual(['index', 'rule']);
     for (const [key, member] of Object.entries(refusal)) holdsNothing(String(member), key);
 
-    const error = thrown(() => parser.parse(text));
+    const error = thrown(() => parser.read(text));
     expect(error).toBeInstanceOf(IdentifierSyntaxError);
     expect(Object.keys(error).sort()).toEqual(['index', 'name', 'rule']);
     expect(error).toMatchObject({ rule: refusal.rule, index: refusal.index });
@@ -165,17 +166,27 @@ describe.each(PARSERS)('a refusal by %s', (_name, parser) => {
 });
 
 describe('a refusal of a length', () => {
-  const parser = identifierParser({ profile: KEBAB, minLength: 30, maxLength: 40 });
+  const parser = identifierFormat({ profile: KEBAB, minLength: 30, maxLength: 40 });
 
   it.each([
-    [`${SECRET}${SECRET}`, 'MIN_LENGTH', 30, 'the value is shorter than minLength, 30 code points'],
-    [SECRET.repeat(4), 'MAX_LENGTH', 40, 'the value is longer than maxLength, 40 code points'],
+    [
+      `${SECRET}${SECRET}`,
+      'MIN_LENGTH',
+      30,
+      "the value is shorter than the format's minLength, 30 code points",
+    ],
+    [
+      SECRET.repeat(4),
+      'MAX_LENGTH',
+      40,
+      "the value is longer than the format's maxLength, 40 code points",
+    ],
   ])('of %j says the bound, and nothing of the text', (text, constraint, bound, message) => {
-    const refusal = parser.refusal(text);
+    const refusal = refusalOf(parser, text);
     expect(refusal).toEqual({ constraint, bound });
-    const error = thrown(() => parser.parse(text));
+    const error = thrown(() => parser.read(text));
     expect(error).toBeInstanceOf(IdentifierConstraintError);
-    expect(Object.keys(error).sort()).toEqual(['bound', 'constraint', 'name']);
+    expect(Object.keys(error).sort()).toEqual(['bound', 'constraint', 'count', 'name']);
     expect('cause' in error).toBe(false);
     expect(error.message).toBe(message);
   });
@@ -185,15 +196,15 @@ describe('a refusal of a limit', () => {
   it.each(PARSERS)('by %s says the bound and the index, and nothing of the text', (_, parser) => {
     const text = SECRET.repeat(745) + SECRET.slice(0, 8);
     expect(text).toHaveLength(8203);
-    const refusal = parser.refusal(text);
+    const refusal = refusalOf(parser, text);
     expect(refusal).toEqual({ limit: 'INPUT_LENGTH', bound: 8192, index: 8192 });
-    const error = thrown(() => parser.parse(text));
+    const error = thrown(() => parser.read(text));
     expect(error).toBeInstanceOf(IdentifierLimitError);
     expect(Object.keys(error).sort()).toEqual(['bound', 'index', 'limit', 'name']);
     expect('cause' in error).toBe(false);
     holdsNothing(error.message, 'the message');
     expect(error.message).toBe(
-      'the text passes 8192 code points, the most a parser reads, at index 8192',
+      'the text passes 8192 code points, the most a format reads, at index 8192',
     );
   });
 
@@ -201,15 +212,15 @@ describe('a refusal of a limit', () => {
     'of marks in a row by %s says the bound and the index, and nothing of the text',
     (_, parser) => {
       const text = `${SECRET}${'\u0301'.repeat(31)}${SECRET}`;
-      const refusal = parser.refusal(text);
+      const refusal = refusalOf(parser, text);
       expect(refusal).toEqual({ limit: 'MARKS_IN_A_ROW', bound: 30, index: 11 });
-      const error = thrown(() => parser.parse(text));
+      const error = thrown(() => parser.read(text));
       expect(error).toBeInstanceOf(IdentifierLimitError);
       expect(Object.keys(error).sort()).toEqual(['bound', 'index', 'limit', 'name']);
       expect('cause' in error).toBe(false);
       holdsNothing(error.message, 'the message');
       expect(error.message).toBe(
-        'the text has more than 30 marks in a row, the most a parser reads, in a run from index 11',
+        'the text has more than 30 marks in a row, the most a format reads, in a run from index 11',
       );
     },
   );

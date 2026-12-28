@@ -30,6 +30,25 @@ export default defineConfig(
     },
   },
   {
+    // A check answers what the value is and never throws for it, and what the caller's own code
+    // throws passes through: a `catch` would hide a fault of the library as an answer. The one
+    // `try` of the source is `host.ts`'s `hostPropertyIfKnown`, which asks the host's regular
+    // expressions whether they know a script. It runs the first time `script.ts`'s
+    // `hostScripts()` is called, which a check can reach, and its answer is cached; so it catches
+    // the host's `SyntaxError` alone and rethrows anything else, and is allowed by a comment at
+    // the line.
+    files: ['src/**/*.ts'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: 'TryStatement',
+          message: 'No try in a check: a check never catches (the shape, rule 3).',
+        },
+      ],
+    },
+  },
+  {
     // The generator and its check run under Node and are plain JavaScript.
     files: ['scripts/**'],
     ...tseslint.configs.disableTypeChecked,

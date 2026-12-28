@@ -1,17 +1,18 @@
 import {
   IdentifierConstraintError,
+  type IdentifierFormat,
+  identifierFormat,
   type IdentifierLimit,
   IdentifierLimitError,
-  type IdentifierParser,
-  identifierParser,
   type IdentifierBase,
   type IdentifierProfileDeclaration,
-  type IdentifierRefusal,
   identifierProfile,
   IdentifierSyntaxError,
   isXidContinue,
   type Normalization,
+  STANDARD_IDENTIFIER_FORMAT,
 } from '../../src/index.js';
+import { type Refusal as IdentifierRefusal } from '../refusal-of.js';
 import {
   type CaseRefusal,
   codePointIndex,
@@ -30,8 +31,10 @@ import {
 } from './suite.js';
 
 /**
- * The judge of ltr8-unicode-identifier's stated cases: each is asked of every way in to a parser
- * of its options, `parse`, `tryParse`, `isValid` and `refusal`.
+ * The judge of ltr8-unicode-identifier's stated cases: each is asked of every read of a format of
+ * its options, of the text and of a range of a larger text, `read`, `tryRead`, `readString`,
+ * `tryReadString`, `readValue`, `tryReadValue` and `isValid`, and of its write, `write` and
+ * `isWritable`; and of the format of no option where the case sets none.
  */
 
 export const IDENTIFIER_FORMATS: Readonly<Record<string, Format>> = {
@@ -103,11 +106,14 @@ function limitsOf(format: string): ReadonlySet<string> {
   );
 }
 
-/** A refusal the library threw, as data, or `undefined` where it is none of the library's. */
-function dataOf(thrown: unknown): IdentifierRefusal | undefined {
+/**
+ * A refusal the library threw, as data, its index moved back by `shift`, or `undefined` where it is
+ * none of the library's.
+ */
+function dataOf(thrown: unknown, shift = 0): IdentifierRefusal | undefined {
   if (thrown instanceof IdentifierSyntaxError) {
     const { rule, index } = thrown;
-    return { rule, index };
+    return { rule, index: index - shift };
   }
   if (thrown instanceof IdentifierConstraintError) {
     return thrown.bound === undefined
@@ -115,7 +121,7 @@ function dataOf(thrown: unknown): IdentifierRefusal | undefined {
       : { constraint: thrown.constraint, bound: thrown.bound };
   }
   if (thrown instanceof IdentifierLimitError) {
-    return { limit: thrown.limit, bound: thrown.bound, index: thrown.index };
+    return { limit: thrown.limit, bound: thrown.bound, index: thrown.index - shift };
   }
   return undefined;
 }
@@ -135,7 +141,7 @@ export const IDENTIFIER_CAPABILITIES: OwnCapabilities = {
 };
 
 /** What this port lacks whatever its host, as the hub's `docs/differences.md` declares it. */
-export const LACKS: Declarations = { [OCTETS_CAPABILITY]: 'a parser reads a string' };
+export const LACKS: Declarations = { [OCTETS_CAPABILITY]: 'a format reads a string' };
 
 /** What it lacks on a host of Unicode 15.0, which has a joiner in no identifier property. */
 export const LACKS_ON_15_0: Declarations = {
@@ -175,11 +181,11 @@ const NAMES: Readonly<Record<string, readonly string[]>> = {
 };
 
 /**
- * The parser of a case's options. The library refuses a name that is none with the `RangeError` it
+ * The format of a case's options. The library refuses a name that is none with the `RangeError` it
  * refuses an incoherent profile with, so a name is held to the library's own first: one that is
  * none is a fault of the case, and a `TypeError`.
  */
-function parserOf(c: HubCase): IdentifierParser {
+function formatOf(c: HubCase): IdentifierFormat {
   const declaration: Partial<Record<keyof IdentifierProfileDeclaration, Json>> = {};
   const lengths: { minLength?: number; maxLength?: number } = {};
   for (const [name, value] of Object.entries(c.options ?? {})) {
@@ -196,7 +202,25 @@ function parserOf(c: HubCase): IdentifierParser {
     else throw new TypeError(`the option ${name} is not read`);
   }
   const profile = identifierProfile(declaration as Parameters<typeof identifierProfile>[0]);
-  return identifierParser({ profile, ...lengths });
+  return identifierFormat({ profile, ...lengths });
+}
+
+/** The formats a case is asked of: of its options, and the format of no option where it sets none. */
+function formatsOf(c: HubCase): readonly (readonly [string, IdentifierFormat])[] {
+  const made: [string, IdentifierFormat] = ['a format', formatOf(c)];
+  return c.options === undefined || Object.keys(c.options).length === 0
+    ? [made, ['the standard format', STANDARD_IDENTIFIER_FORMAT]]
+    : [made];
+}
+
+/** The value function of the hub's reads: the identifier, checked to be handed its range. */
+function identifierOf(given: string, from: number, to: number) {
+  return (text: string, start: number, end: number, value: string): string => {
+    if (text !== given || start !== from || end !== to) {
+      return `handed ${JSON.stringify([start, end])}, not ${JSON.stringify([from, to])}`;
+    }
+    return value;
+  };
 }
 
 /** What differs between the library's answers and the case's, empty where the case holds. */
@@ -204,39 +228,94 @@ export function judgeIdentifier(c: HubCase): readonly string[] {
   if (c.refused?.options === true) {
     return judgeOptions(
       c,
-      { identifierParser: () => parserOf(c) },
+      { identifierFormat: () => formatOf(c) },
       (thrown) => thrown instanceof RangeError,
     );
   }
   const text = c.input;
-  if (text === undefined) return ['the case holds no input, and a parser reads a text'];
-  const parser = parserOf(c);
+  if (text === undefined) return ['the case holds no input, and a format reads a text'];
   const refused = statedRefusal(c, text);
-  const differences = judgeRead<string, IdentifierRefusal>(c, {
-    raising: { parse: () => parser.parse(text) },
-    optional: { tryParse: () => parser.tryParse(text) },
-    boolean: { isValid: () => parser.isValid(text) },
-    refusal: { refusal: () => parser.refusal(text) },
-    syntax: (thrown) => {
-      const data = dataOf(thrown);
-      const said = data === undefined ? undefined : refused(data);
-      return said !== undefined && 'reason' in said ? said : undefined;
-    },
-    constraint: (thrown) => {
-      const data = dataOf(thrown);
-      const said = data === undefined ? undefined : refused(data);
-      return said !== undefined && 'constraint' in said ? said.constraint : undefined;
-    },
-    refused,
-    differs: (value, accepted) =>
-      value === accepted
-        ? undefined
-        : `${JSON.stringify(value)}, expected ${JSON.stringify(accepted)}`,
-  });
-  const constraint = c.refused?.constraint;
-  return constraint === undefined
-    ? differences
-    : [...differences, ...boundDifferences(c, constraint, parser, text)];
+  const out: string[] = [];
+  for (const [named, format] of formatsOf(c)) {
+    // The text whole, and as the range of a larger text: each index the read gives is into the
+    // larger text, and is moved back by the range's start before it is judged.
+    for (const [where, given, from] of [
+      ['', text, 0],
+      [' of a range', `\u{1F600}${text}\u{1F600}`, 2],
+    ] as const) {
+      const to = from + text.length;
+      const ranged = from === 0 ? [] : [from, to];
+      const syntax = (thrown: unknown) => {
+        const data = dataOf(thrown, from);
+        const said = data === undefined ? undefined : refused(data);
+        return said !== undefined && 'reason' in said ? said : undefined;
+      };
+      const constraint = (thrown: unknown) => {
+        const data = dataOf(thrown, from);
+        const said = data === undefined ? undefined : refused(data);
+        return said !== undefined && 'constraint' in said ? said.constraint : undefined;
+      };
+      const differs = (value: string, accepted: Json) =>
+        value === accepted
+          ? undefined
+          : `${JSON.stringify(value)}, expected ${JSON.stringify(accepted)}`;
+      const asGiven = (value: string) =>
+        value === text ? undefined : `${JSON.stringify(value)}, expected the text as given`;
+      const said = (each: readonly string[]) => each.map((d) => `${named}${where}: ${d}`);
+      out.push(
+        ...said(
+          judgeRead<string>(c, {
+            raising: {
+              read: () => format.read(given, ...ranged),
+              readValue: () => format.readValue(given, identifierOf(given, from, to), ...ranged),
+            },
+            optional: {
+              tryRead: () => format.tryRead(given, ...ranged),
+              tryReadValue: () =>
+                format.tryReadValue(given, identifierOf(given, from, to), ...ranged),
+            },
+            boolean: {
+              isValid: () => format.isValid(given, ...ranged),
+              isWritable: () => format.isWritable(given, ...ranged),
+            },
+            syntax,
+            constraint,
+            differs,
+          }),
+        ),
+        ...said(
+          judgeRead<string>(c, {
+            raising: { readString: () => format.readString(given, ...ranged) },
+            optional: { tryReadString: () => format.tryReadString(given, ...ranged) },
+            syntax,
+            constraint,
+            differs: asGiven,
+          }),
+        ),
+      );
+    }
+    // A write of the text: as `readString` reads it, refused for the same reason at the same index.
+    out.push(
+      ...judgeRead<string>(c, {
+        raising: { write: () => format.write(text) },
+        syntax: (thrown) => {
+          const data = dataOf(thrown);
+          const said = data === undefined ? undefined : refused(data);
+          return said !== undefined && 'reason' in said ? said : undefined;
+        },
+        constraint: (thrown) => {
+          const data = dataOf(thrown);
+          const said = data === undefined ? undefined : refused(data);
+          return said !== undefined && 'constraint' in said ? said.constraint : undefined;
+        },
+        differs: (value) =>
+          value === text ? undefined : `${JSON.stringify(value)}, expected the text as given`,
+      }).map((d) => `${named}: ${d}`),
+    );
+    const constraint = c.refused?.constraint;
+    if (constraint !== undefined) out.push(...boundDifferences(c, constraint, format, text));
+  }
+  return out;
 }
 
 /**
@@ -284,13 +363,13 @@ function statedRefusal(c: HubCase, text: string): (refusal: IdentifierRefusal) =
 }
 
 /**
- * What differs in the `bound` of a refusal for a length, thrown and as data, from the length the
- * case's option holds the text to, or the parser's default where the case sets none.
+ * What differs in the `bound` of a refusal for a length, of a read and of a write, from the length
+ * the case's option holds the text to, or the format's default where the case sets none.
  */
 function boundDifferences(
   c: HubCase,
   constraint: string,
-  parser: IdentifierParser,
+  format: IdentifierFormat,
   text: string,
 ): readonly string[] {
   const set = c.options?.[constraint];
@@ -298,18 +377,19 @@ function boundDifferences(
     typeof set === 'number'
       ? set
       : constraint === 'min_length'
-        ? parser.options.minLength
-        : parser.options.maxLength;
-  let thrown: unknown;
-  try {
-    parser.parse(text);
-  } catch (error) {
-    thrown = error;
-  }
-  const refusal = parser.refusal(text);
+        ? format.options.minLength
+        : format.options.maxLength;
+  const boundOf = (run: () => unknown): number | undefined => {
+    try {
+      run();
+    } catch (error) {
+      if (error instanceof IdentifierConstraintError) return error.bound;
+    }
+    return undefined;
+  };
   const bounds = {
-    parse: thrown instanceof IdentifierConstraintError ? thrown.bound : undefined,
-    refusal: refusal !== undefined && 'constraint' in refusal ? refusal.bound : undefined,
+    read: boundOf(() => format.read(text)),
+    write: boundOf(() => format.write(text)),
   };
   return Object.entries(bounds)
     .filter(([, bound]) => bound !== expected)

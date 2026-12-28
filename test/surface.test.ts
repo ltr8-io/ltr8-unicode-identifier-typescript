@@ -30,11 +30,14 @@ describe('the surface of the library', () => {
         'profileIncoherence',
         'profileMedial',
         'profileStart',
-        // A parser of identifiers.
+        // A format of identifiers.
+        'IDENTIFIER_READ_REFUSAL',
+        'IDENTIFIER_WRITE_REFUSAL',
         'IdentifierConstraintError',
         'IdentifierLimitError',
         'IdentifierSyntaxError',
-        'identifierParser',
+        'STANDARD_IDENTIFIER_FORMAT',
+        'identifierFormat',
         'isIdentifierParserError',
         // Restriction levels.
         'RESTRICTION_LEVELS',
@@ -93,14 +96,32 @@ describe('the surface of the library', () => {
     ]);
   });
 
-  it('gives a parser its five members', () => {
-    const parser = library.identifierParser({ profile: library.identifierProfile() });
-    expect(Object.keys(parser).sort()).toEqual([
-      'isValid',
-      'options',
-      'parse',
-      'refusal',
-      'tryParse',
+  it('gives a format its eleven members, and its options three', () => {
+    const format = library.identifierFormat({ profile: library.identifierProfile() });
+    expect(Object.keys(format).sort()).toEqual(
+      [
+        'isValid',
+        'isWritable',
+        'options',
+        'read',
+        'readString',
+        'readValue',
+        'tryRead',
+        'tryReadString',
+        'tryReadValue',
+        'write',
+      ].sort(),
+    );
+    expect(Object.keys(format.options).sort()).toEqual(['maxLength', 'minLength', 'profile']);
+    expect(Object.keys(library.IDENTIFIER_READ_REFUSAL).sort()).toEqual([
+      'length',
+      'limit',
+      'syntax',
+    ]);
+    expect(Object.keys(library.IDENTIFIER_WRITE_REFUSAL).sort()).toEqual([
+      'length',
+      'limit',
+      'syntax',
     ]);
   });
 
@@ -108,7 +129,7 @@ describe('the surface of the library', () => {
     // An answer kept is the one array or record every caller is handed.
     const unicode = library.unicodeRuntime();
     const profile = library.identifierProfile({ startAdd: '_$', medial: '-' });
-    const parser = library.identifierParser({ profile });
+    const format = library.identifierFormat({ profile });
     const comma = unicode.scriptExtensions(0x3001);
     const shared: readonly unknown[] = [
       library.UNICODE_VERSIONS,
@@ -127,9 +148,12 @@ describe('the surface of the library', () => {
       profile.medial,
       profile.exclude,
       library.identifierProfile().startAdd,
-      parser,
-      parser.options,
-      parser.refusal(''),
+      format,
+      format.options,
+      library.STANDARD_IDENTIFIER_FORMAT,
+      library.STANDARD_IDENTIFIER_FORMAT.options,
+      library.IDENTIFIER_READ_REFUSAL,
+      library.IDENTIFIER_WRITE_REFUSAL,
     ];
     shared.forEach((each, index) => {
       expect(Object.isFrozen(each), String(index)).toBe(true);
@@ -148,7 +172,7 @@ describe('the surface of the library', () => {
     expect(() => library.identifierProfile({ start: 'NONE' })).toThrow(RangeError);
     expect(() => library.joinerPermitted('ab', 5)).toThrow(RangeError);
     expect(() =>
-      library.identifierParser({ profile: library.identifierProfile(), maxLength: 0 }),
+      library.identifierFormat({ profile: library.identifierProfile(), maxLength: 0 }),
     ).toThrow(RangeError);
   });
 });

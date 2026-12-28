@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
-  identifierParser,
+  identifierFormat,
   identifierProfile,
   identifierViolation,
   normalize,
@@ -11,6 +11,7 @@ import {
 } from '../src/index.js';
 import { SHRINK } from '../src/written-index.js';
 import { scanOfEveryPrefix } from './written-scan.js';
+import { refusalOf } from './refusal-of.js';
 
 /**
  * Where the form changed a text, a refusal's index is into the text the caller wrote: the start of
@@ -45,7 +46,7 @@ function cp(...points: number[]): string {
 }
 
 function parserOf(declaration: Partial<IdentifierProfileDeclaration>, maxLength?: number) {
-  return identifierParser({
+  return identifierFormat({
     profile: identifierProfile(declaration),
     ...(maxLength === undefined ? {} : { maxLength }),
   });
@@ -170,17 +171,17 @@ const REFUSED: readonly Refused[] = [
  * What the refusal of `text` is, thrown and as data: its `{ rule, index }`. It throws where the
  * text is not refused for a rule.
  */
-function refusalOf(
+function ruleOf(
   parser: ReturnType<typeof parserOf>,
   text: string,
 ): { rule: ViolationRule; index: number } {
   let thrown: unknown;
   try {
-    parser.parse(text);
+    parser.read(text);
   } catch (error) {
     thrown = error;
   }
-  const data = parser.refusal(text);
+  const data = refusalOf(parser, text);
   if (data === undefined || !('rule' in data))
     throw new Error('the text is not refused for a rule');
   expect(thrown).toMatchObject({
@@ -238,7 +239,7 @@ describe('a refusal in a form that changed the text', () => {
     const forms = new Set<Normalization>();
     for (const row of REFUSED) {
       const parser = parserOf({ normalization: row.form });
-      const got = refusalOf(parser, row.text);
+      const got = ruleOf(parser, row.text);
       expect(got, row.text).toEqual({ rule: row.rule, index: row.index });
       expect(normalize(row.form, row.text), row.text).toBe(row.value);
       if (row.rule !== 'EMPTY') {
@@ -253,7 +254,7 @@ describe('a refusal in a form that changed the text', () => {
 
   it('says in its message the index into the text, and nothing of the value', () => {
     const parser = parserOf({ normalization: 'NFC' });
-    expect(() => parser.parse('e\u0301!')).toThrow(
+    expect(() => parser.read('e\u0301!')).toThrow(
       /^the character at index 2 cannot appear in an identifier$/,
     );
   });
@@ -266,18 +267,18 @@ describe('a refusal in a form that changed the text', () => {
         form === 'NFD' || form === 'NFKD'
           ? '\u00C5'.repeat(1023) + 'a!'
           : 'A\u030A\u00C5'.repeat(682) + 'a!';
-      expect(refusalOf(parser, text)).toEqual({ rule: NOT_ID, index: text.length - 1 });
+      expect(ruleOf(parser, text)).toEqual({ rule: NOT_ID, index: text.length - 1 });
     },
   );
 
   it('of a long run the form makes as one is at the start of the run', () => {
     const nfc = parserOf({ normalization: 'NFC' }, 2048);
     // U+0338 is reordered before every U+0301 and composes `=` into U+2260.
-    expect(refusalOf(nfc, `a=${'\u0301'.repeat(29)}\u0338`)).toEqual({ rule: NOT_ID, index: 1 });
+    expect(ruleOf(nfc, `a=${'\u0301'.repeat(29)}\u0338`)).toEqual({ rule: NOT_ID, index: 1 });
     // A profile that excludes U+0301 refuses the first of them once U+0323, of a lower class, is
     // reordered before them all.
     const noAcute = parserOf({ exclude: '\u0301', normalization: 'NFC' }, 2048);
-    expect(refusalOf(noAcute, `q${'\u0301'.repeat(15)}${'\u0323'.repeat(15)}`)).toEqual({
+    expect(ruleOf(noAcute, `q${'\u0301'.repeat(15)}${'\u0323'.repeat(15)}`)).toEqual({
       rule: NOT_ID,
       index: 1,
     });
@@ -285,12 +286,12 @@ describe('a refusal in a form that changed the text', () => {
 
   it('is not a lone surrogate, a limit or a constraint mapped', () => {
     const parser = parserOf({ normalization: 'NFC' }, 4);
-    expect(refusalOf(parser, 'e\u0301\uD800')).toEqual({ rule: NOT_ID, index: 2 });
-    expect(parser.refusal('e\u0301e\u0301e\u0301e\u0301e\u0301')).toEqual({
+    expect(ruleOf(parser, 'e\u0301\uD800')).toEqual({ rule: NOT_ID, index: 2 });
+    expect(refusalOf(parser, 'e\u0301e\u0301e\u0301e\u0301e\u0301')).toEqual({
       constraint: 'MAX_LENGTH',
       bound: 4,
     });
-    expect(parser.refusal('a'.repeat(8193))).toEqual({
+    expect(refusalOf(parser, 'a'.repeat(8193))).toEqual({
       limit: 'INPUT_LENGTH',
       bound: 8192,
       index: 8192,
@@ -303,11 +304,11 @@ describe('a refusal in a form that changed the text', () => {
     const text = `${secret}e\u0301${secret.toLowerCase()}!`;
     let error: unknown;
     try {
-      parser.parse(text);
+      parser.read(text);
     } catch (thrown) {
       error = thrown;
     }
-    const refusal = parser.refusal(text);
+    const refusal = refusalOf(parser, text);
     const said: string[] = [JSON.stringify(refusal), JSON.stringify(error), String(error)];
     for (const name of Object.getOwnPropertyNames(error)) {
       said.push(String((error as Record<string, unknown>)[name]));
@@ -334,7 +335,7 @@ describe('the bisection of the written index', () => {
     expect(points(text)).toHaveLength(8192);
     const parser = parserOf({ normalization: 'NFKC_CASEFOLD' }, 2048);
     asked.forms = 0;
-    expect(parser.refusal(text)).toEqual({ rule: NOT_ID, index: text.length - 1 });
+    expect(refusalOf(parser, text)).toEqual({ rule: NOT_ID, index: text.length - 1 });
     // The read itself is one, and the rest are prefixes.
     expect(asked.forms).toBeLessThanOrEqual(2 * 14 + 4);
     expect(asked.forms).toBeGreaterThan(2);
@@ -390,8 +391,8 @@ describe('the bisection of the written index', () => {
             ...declaration,
             normalization: form,
           });
-          const parser = identifierParser({ profile, maxLength: 2048 });
-          const answer = parser.refusal(text);
+          const parser = identifierFormat({ profile, maxLength: 2048 });
+          const answer = refusalOf(parser, text);
           if (answer === undefined) {
             read++;
             continue;
