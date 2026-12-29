@@ -615,7 +615,7 @@ const SET_ASIDE: Readonly<Record<string, string>> = {
 };
 
 /** The commit of the hub these figures are of, which `scripts/fetch-references.sh` fetches. */
-export const PIN = '9e30c08eeffe4cefadcd5f778cd83600b3198955';
+export const PIN = 'ec686f6255a1928665003d5ad969ce2b243de3cf';
 
 /**
  * The own fields of the library's refusals beside `message` and `stack`: the class's name and the
