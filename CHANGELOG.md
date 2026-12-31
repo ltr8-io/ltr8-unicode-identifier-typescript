@@ -3,7 +3,7 @@
 What each version of `@ltr8/unicode-identifier` changed. Its `MAJOR.MINOR` is the project's, the
 same in every port; its patch is this port's own.
 
-## Unreleased
+## 1.2.0 - YYYY-MM-DD
 
 - **Read and write through a format, in place of a parser.** `identifierFormat(options)` makes an
   `IdentifierFormat`, and `STANDARD_IDENTIFIER_FORMAT` is the format of no option, UAX #31's default
