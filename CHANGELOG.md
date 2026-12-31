@@ -3,7 +3,7 @@
 What each version of `@ltr8/unicode-identifier` changed. Its `MAJOR.MINOR` is the project's, the
 same in every port; its patch is this port's own.
 
-## Unreleased
+## 1.2.0 - YYYY-MM-DD
 
 - **Read and write through a format, in place of a parser.** `identifierFormat(options)` makes an
   `IdentifierFormat`, and `STANDARD_IDENTIFIER_FORMAT` is the format of no option, UAX #31's default
@@ -55,11 +55,6 @@ same in every port; its patch is this port's own.
 - Changed: the messages of `IdentifierConstraintError` and `IdentifierLimitError` name the format,
   "the format's maxLength" and "the most a format reads", in place of the parser. A message is no
   contract.
-- The stated cases are read at the hub's `main`, ec686f6, at version 3 of the case format, where
-  they were read at 9e02ea5, at version 2. Of the 2,478 cases, the 2,182 that hold no octets are
-  asked, and the 296 of `octets` are skipped: the format reads a string. A write is asked of every
-  case with an input and held to its whole answer, the text written or the refusal, with a length's
-  count, through the library's refusal and a caller's. No answer of the library moved.
 
 ## 1.1.0 - 2026-12-17
 
